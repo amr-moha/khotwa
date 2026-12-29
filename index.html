@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>خطوة</title>
+<meta name="description" content="الروتين اليومي والمهام والخطة والتقارير في مكان واحد">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b4a4f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<button id="quote" title="الاقتباس التالي" hidden></button>
+<header class="top">
+  <div class="wrap bar">
+    <strong class="logo">خطوة</strong>
+    <nav id="nav" aria-label="الشاشات">
+      <button data-a="tab" data-id="routine"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4M12 8v4l3 2"/></svg>الروتين</button>
+      <button data-a="tab" data-id="tasks"><svg viewBox="0 0 24 24"><path d="M4 6l1.5 1.5L8 5M4 13l1.5 1.5L8 12M4 20l1.5 1.5L8 19M12 6h8M12 13h8M12 20h8"/></svg>المهام</button>
+      <button data-a="tab" data-id="plan"><svg viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>الخطة</button>
+      <button data-a="tab" data-id="reports"><svg viewBox="0 0 24 24"><path d="M5 20v-6M12 20V9M19 20V4"/></svg>التقارير</button>
+    </nav>
+    <button id="sync" data-a="settings" class="sync"></button>
+    <button data-a="settings" class="icon" aria-label="الإعدادات"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+  </div>
+  <div class="wrap" id="band"></div>
+</header>
+
+<main class="wrap">
+  <section id="s-routine" hidden></section>
+  <section id="s-tasks" hidden>
+    <form id="quick" class="quick">
+      <input id="quickName" autocomplete="off" aria-label="مهمة جديدة" placeholder="اكتب مهمة واضغط إضافة">
+      <button class="main">إضافة</button>
+      <button type="button" data-a="dump">فضّي دماغك</button>
+    </form>
+    <div class="filters">
+      <div id="areas" class="chips"></div>
+      <input id="find" type="search" aria-label="بحث في المهام" placeholder="بحث">
+      <div id="labels" class="chips"></div>
+      <select id="fproj" aria-label="فلترة بالمشروع" hidden></select>
+    </div>
+    <div id="board"></div>
+  </section>
+  <section id="s-plan" hidden></section>
+  <section id="s-reports" hidden></section>
+</main>
+
+<dialog id="dlg" aria-labelledby="dlgTitle"></dialog>
+<div id="toast" role="status" hidden></div>
+<noscript>التطبيق محتاج JavaScript عشان يشتغل.</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>
