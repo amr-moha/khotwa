@@ -87,7 +87,7 @@ async function token() {
 }
 
 // ---------- المزامنة ----------
-async function rest(path, init = {}) {
+export async function rest(path, init = {}) {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     ...init, headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json', ...init.headers },
   });

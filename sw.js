@@ -1,6 +1,6 @@
 // النت الأول عشان التحديثات توصل فوراً، والنسخة المحفوظة لما النت يقطع.
-const CACHE = 'khotwa-5';
-const FILES = ['./', 'app.css', 'app.js', 'logic.js', 'look.js', 'store.js', 'config.js', 'manifest.webmanifest', 'icon-192.png'];
+const CACHE = 'khotwa-6';
+const FILES = ['./', 'app.css', 'app.js', 'logic.js', 'look.js', 'store.js', 'notify.js', 'config.js', 'manifest.webmanifest', 'icon-192.png'];
 const FONT = 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap';
 // الخط بيتحفظ من أول زيارة. لو فشل، التطبيق يكمل بخط الجهاز.
 async function saveFont(c) {
@@ -36,4 +36,17 @@ self.addEventListener('fetch', e => {
       throw err;
     }
   })());
+});
+
+// التذكير بيوصل من السيرفر حتى لو التطبيق مقفول
+self.addEventListener('push', e => {
+  const d = e.data?.json() || {};
+  e.waitUntil(self.registration.showNotification(d.title || 'خطوة', { body: d.body || '', tag: d.task, icon: 'icon-192.png', badge: 'icon-192.png', lang: 'ar', dir: 'rtl' }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(async cs => {
+    if (!cs[0]) return self.clients.openWindow('./#plan');
+    await cs[0].focus(); cs[0].postMessage('plan');
+  }));
 });

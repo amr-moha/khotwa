@@ -132,7 +132,7 @@ export function entries(tasks) {
 export const isLate = (en, today) => !en.done && !!en.plan && planEnd(en.plan) < today;
 export function taskStats(tasks, from, to, today) {
   const inside = d => d >= from && d <= to;
-  let planned = 0, done = 0, late = 0, lateDone = 0, finished = 0, moved = 0;
+  let planned = 0, done = 0, late = 0, lateDone = 0, finished = 0, moved = 0, missed = 0;
   for (const en of entries(tasks)) {
     if (en.plan && inside(planEnd(en.plan))) {
       planned++;
@@ -143,7 +143,9 @@ export function taskStats(tasks, from, to, today) {
     for (const x of en.hist) if (inside(x)) { planned++; moved++; }
     if (en.done && en.doneAt && inside(en.doneAt)) finished++;
   }
-  return { planned, done, late, lateDone, finished, moved, rate: planned ? done / planned : null };
+  // المرات اللي فاتت من المهام المتكررة محسوبة على يومها
+  for (const t of tasks) for (const x of t.miss || []) if (inside(x)) { planned++; missed++; }
+  return { planned, done, late, lateDone, finished, moved, missed, rate: planned ? done / planned : null };
 }
 export function areaMinutes(tasks, from, to) {
   const m = new Map();
@@ -151,6 +153,87 @@ export function areaMinutes(tasks, from, to) {
     const x = m.get(t.area) || { min: 0, n: 0 }; x.min += t.min || 0; x.n++; m.set(t.area, x);
   }
   return [...m].map(([area, x]) => ({ area, ...x })).sort((a, b) => b.min - a.min || b.n - a.n);
+}
+
+// ---------- التكرار ----------
+// rep: {u: day|week|month|year, n: كل كام, a: بداية السلسلة, w: أيام الأسبوع, ws: أول الأسبوع, until: آخر يوم, cur: المرة الحالية}
+// المواعيد كلها محسوبة من البداية a، فمعاد يوم 31 بيرجع 31 بعد فبراير، وتأجيل مرة واحدة ميغيرش السلسلة.
+export function nextOcc(rep, after) {
+  const { u, a, until } = rep, n = Math.max(1, rep.n || 1);
+  let d = null;
+  if (u === 'day') d = after < a ? a : addDays(a, (Math.floor(daysBetween(a, after) / n) + 1) * n);
+  else if (u === 'week') {
+    const w = rep.w?.length ? rep.w : [toDate(a).getDay()], week = x => period('week', x, rep.ws ?? 6).start, w0 = week(a);
+    for (let x = after < a ? a : addDays(after, 1), i = 0; i <= 7 * n + 7 && !d; x = addDays(x, 1), i++)
+      if (w.includes(toDate(x).getDay()) && Math.round(daysBetween(w0, week(x)) / 7) % n === 0) d = x;
+  } else {
+    const s = toDate(a), step = u === 'year' ? 12 * n : n, e = toDate(after < a ? a : after);
+    for (let k = Math.floor(((e.getFullYear() - s.getFullYear()) * 12 + e.getMonth() - s.getMonth()) / step); !d; k++) {
+      const m = s.getMonth() + k * step, x = iso(new Date(s.getFullYear(), m, Math.min(s.getDate(), new Date(s.getFullYear(), m + 1, 0).getDate())));
+      if (x > after && x >= a) d = x;
+    }
+  }
+  return d && !(until && d > until) ? d : null;
+}
+export function occs(rep, after, to, max = 1e4) {
+  const out = [];
+  for (let d = nextOcc(rep, after); d && d <= to && out.length < max; d = nextOcc(rep, d)) out.push(d);
+  return out;
+}
+export const nthOcc = (rep, times) => occs({ ...rep, until: null }, addDays(rep.a, -1), '9999', times).at(-1);
+const uniq = xs => [...new Set(xs)].sort();
+const dayPlan = (t, d) => ({ s: 'day', d, ...(t.days > 1 ? { n: t.days } : {}) });
+const fresh = (t, d) => {
+  const by = daysBetween(t.rep.cur, d);
+  return (t.parts || []).map(({ doneAt, hist, ...p }) => ({ ...p, done: false, ...(p.date ? { date: addDays(p.date, by) } : {}) }));
+};
+const goTo = (t, d) => ({ ...t, status: 'open', doneAt: null, plan: dayPlan(t, d), parts: fresh(t, d), hist: [], rep: { ...t.rep, cur: d } });
+// لو معاد المرة اللي بعدها جه، القديمة تتسجل إنها فاتت، والمهمة تقف على آخر مرة مطلوبة.
+export function roll(t, today) {
+  if (!t.rep || t.status !== 'open' || !t.plan) return t;
+  const due = occs(t.rep, t.rep.cur, today);
+  return due.length ? { ...goTo(t, due.at(-1)), miss: uniq([...(t.miss || []), t.rep.cur, ...due.slice(0, -1)]) } : t;
+}
+// خلصت: نسخة مقفولة بتاريخ النهارده للتقارير، والأصل ينتقل للمعاد اللي بعده.
+export function finishRep(t, today) {
+  const next = nextOcc(t.rep, t.rep.cur);
+  if (!next) return [[t.id, { ...t, status: 'done', doneAt: today }]];
+  const { rep, rem, miss, ...run } = t;
+  return [[t.id, goTo(t, next)], [`${t.id}_${rep.cur}`, { ...run, status: 'done', doneAt: today, from: t.id, occ: rep.cur }]];
+}
+export function skipRep(t, today) {
+  const next = nextOcc(t.rep, t.rep.cur), miss = uniq([...(t.miss || []), t.rep.cur]);
+  return next ? { ...goTo(t, next), miss } : { ...t, miss, status: 'cancel', doneAt: today };
+}
+// إلغاء علامة «خلصت» من مرة قديمة: آخر مرة ترجع مفتوحة، واللي قبلها تتسجل إنها فاتت.
+export function undoRun(run, tasks) {
+  const t = tasks.find(x => x.id === run.from);
+  if (!t?.rep) { const { from, occ, ...rest } = run; return [[run.id, { ...rest, status: 'open', doneAt: null }]]; }
+  const last = t.status === 'open' && !tasks.some(x => x.from === t.id && x.occ > run.occ);
+  return [[run.id, null], [t.id, last ? { ...t, plan: run.plan, parts: run.parts, hist: run.hist || [], rep: { ...t.rep, cur: run.occ } } : { ...t, miss: uniq([...(t.miss || []), run.occ]) }]];
+}
+// المرات الجاية اللي لسه مجاش دورها، عشان تظهر في الخطة
+export const upcoming = (tasks, to) => tasks.filter(t => t.rep && t.status === 'open' && t.plan)
+  .flatMap(t => occs(t.rep, t.rep.cur, to).map(d => ({ t, p: null, plan: dayPlan(t, d), done: false, min: t.min || 0, hist: [], next: true })));
+export function repStats(t, tasks, from, to, today) {
+  const inside = d => d >= from && d <= to, all = tasks.filter(x => x.from === t.id).map(x => x.occ);
+  if (t.status === 'done') all.push(t.rep.cur);
+  const miss = t.miss || [], done = all.filter(inside).length;
+  const missed = miss.filter(inside).length + (t.status === 'open' && t.plan && inside(t.rep.cur) && planEnd(t.plan) < today ? 1 : 0);
+  return { done, missed, planned: done + missed, rate: done + missed ? done / (done + missed) : null, streak: all.filter(d => !miss.length || d > miss.at(-1)).length };
+}
+// ---------- التذكير ----------
+// rem: {t: 'HH:MM', b: قبلها بكام يوم}
+export function reminders(tasks, now) {
+  const out = new Map(), far = addDays(iso(now), 60);
+  for (const t of tasks) {
+    if (!t.rem || !t.plan || t.status !== 'open') continue;
+    for (const d of [t.plan.d, ...(t.rep ? occs(t.rep, t.rep.cur, far, 30) : [])]) {
+      const at = toDate(addDays(d, -(t.rem.b || 0))), [h, m] = t.rem.t.split(':').map(Number); at.setHours(h, m);
+      if (at > now) out.set(t.id + +at, { task: t.id, at: at.toISOString(), title: t.name, body: !t.rem.b ? 'معادها النهارده' : t.rem.b === 1 ? 'معادها بكرة' : `معادها ${d.split('-').reverse().join('/')}` });
+    }
+  }
+  return [...out.values()].sort((a, b) => a.at.localeCompare(b.at)).slice(0, 500);
 }
 
 // ---------- المشاريع ----------
@@ -165,7 +248,7 @@ export function taskRange(t) {
 }
 // التقدم موزون بمدة كل نشاط. planned = المفروض يكون خلص لحد آخر امبارح حسب الخطة.
 export function projStats(tasks, today) {
-  const ts = tasks.filter(t => t.status !== 'cancel');
+  const all = tasks.filter(t => t.status !== 'cancel' && !t.from), ts = all.filter(t => !t.rep); // المتكررة مالهاش نهاية، فمتدخلش في نسبة التقدم
   let w = 0, a = 0, p = 0, start = null, end = null;
   for (const t of ts) {
     const k = t.days || 1, r = taskRange(t);
@@ -175,8 +258,8 @@ export function projStats(tasks, today) {
     if (!start || r.start < start) start = r.start;
     if (!end || r.end > end) end = r.end;
   }
-  return { n: ts.length, done: ts.filter(t => t.status === 'done').length, pct: w ? a / w : 0, planned: w ? p / w : 0, start, end,
-    late: ts.filter(t => entries([t]).some(en => isLate(en, today))).length };
+  return { n: all.length, done: ts.filter(t => t.status === 'done').length, pct: w ? a / w : 0, planned: w ? p / w : 0, start, end,
+    late: all.filter(t => entries([t]).some(en => isLate(en, today))).length };
 }
 // شجرة الأقسام مفرودة بالترتيب ومعاها الكود: 1، 1.1، 1.2، 2
 export function wbs(secs) {
@@ -224,9 +307,14 @@ export function suggestions({ habits, tasks, logs, today, cap, fmtDate, projects
     if (moves >= 3) add(1, `«${t.name}» اترحلت ${moves} مرات. قسمها لأجزاء أصغر أو ألغيها.`);
     else if (t.min >= 120 && !(t.parts || []).length) add(0, `«${t.name}» مهمة طويلة من غير تقسيم. قسمها عشان تعرف تبدأ.`);
   }
+  for (const t of open) if (t.rep) {
+    const x = repStats(t, tasks, addDays(today, -29), today, today);
+    if (x.missed >= 3 && x.rate < .5) add(1, `«${t.name}» فاتت ${x.missed} مرات في آخر 30 يوم. قلل معدل التكرار أو غيّر يومها.`);
+  }
+  const load = [...ens, ...upcoming(tasks, addDays(today, 6))];
   for (let i = 0; i < 7; i++) {
     const d = addDays(today, i);
-    const min = ens.filter(en => covers(en.plan, d) && !en.done).reduce((a, en) => a + dayMin(en), 0);
+    const min = load.filter(en => covers(en.plan, d) && !en.done).reduce((a, en) => a + dayMin(en), 0);
     if (min > cap) { add(1, `${fmtDate(d)} محمّل أكتر من وقتك (${Math.round(min / 6) / 10} ساعة من ${cap / 60}). انقل حاجة ليوم تاني.`); break; }
   }
   const now = open.filter(t => t.bucket === 'now' && !isFar(t, today));

@@ -151,3 +151,8 @@ body{padding-bottom:0}
 .lane .item{cursor:grab}
 #toast{bottom:24px}}
 @media(prefers-reduced-motion:no-preference){.meter span{transition:width .25s}}
+
+/* التكرار والتذكير */
+.rp{color:var(--teal);font-weight:600}
+.tick.soon{border-style:dashed;opacity:.5;pointer-events:none}
+fieldset .rep[hidden],[hidden]{display:none!important}

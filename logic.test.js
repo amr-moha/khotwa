@@ -73,3 +73,47 @@ test('كتابة الأنشطة سطر سطر، ورا بعض أو مع بعض',
   assert.equal(L.parseActs('حفر: 5\nردم: 2', '2026-12-30', false)[1].plan.d, '2026-12-30');
   assert.equal(L.parseActs('حفر: 5', '', true)[0].plan, null);
 });
+const R = (u, a, o = {}) => ({ u, n: 1, a, cur: a, ...o });
+test('مواعيد التكرار: يومي وأسبوعي وشهري وسنوي', () => {
+  assert.deepEqual(L.occs(R('day', '2026-12-30', { n: 2 }), '2026-12-29', '2027-01-04'), ['2026-12-30', '2027-01-01', '2027-01-03']);
+  assert.deepEqual(L.occs(R('week', '2026-12-28', { w: [1, 4], n: 2 }), '2026-12-27', '2027-01-20'), ['2026-12-28', '2026-12-31', '2027-01-11', '2027-01-14']);
+  assert.deepEqual(L.occs(R('month', '2027-01-31'), '2027-01-01', '2027-04-30'), ['2027-01-31', '2027-02-28', '2027-03-31', '2027-04-30']);
+  assert.deepEqual(L.occs(R('year', '2028-02-29'), '2028-02-29', '2032-12-31'), ['2029-02-28', '2030-02-28', '2031-02-28', '2032-02-29']);
+  assert.equal(L.nextOcc(R('month', '2027-03-05'), '2026-01-01'), '2027-03-05');
+  assert.equal(L.nextOcc(R('day', '2027-01-01', { until: '2027-01-02' }), '2027-01-02'), null);
+  assert.equal(L.nthOcc(R('week', '2027-01-04'), 5), '2027-02-01');
+});
+const RT = o => ({ id: 't_1', name: 'x', status: 'open', min: 30, days: 0, hist: [], parts: [], plan: { s: 'day', d: o.rep.cur }, ...o });
+const put = (ts, ch) => { const m = new Map(ts.map(t => [t.id, t])); for (const [id, d] of ch) d ? m.set(id, { ...d, id }) : m.delete(id); return [...m.values()]; };
+test('خلصت: تتسجل النهارده وترجع في معادها، والتقارير تحسبها', () => {
+  const t = RT({ rep: R('week', '2026-12-28'), parts: [{ id: 'p', done: true, doneAt: '2026-12-30', date: '2026-12-28' }], rem: { t: '09:00' } });
+  const ts = put([t], L.finishRep(t, '2026-12-30')), m = ts.find(x => x.id === 't_1'), run = ts.find(x => x.from);
+  assert.deepEqual([m.status, m.plan.d, m.rep.cur, m.parts[0].done, m.parts[0].date], ['open', '2027-01-04', '2027-01-04', false, '2027-01-04']);
+  assert.deepEqual([run.status, run.doneAt, run.occ, run.rep, run.rem], ['done', '2026-12-30', '2026-12-28', undefined, undefined]);
+  const s = L.taskStats(ts, '2026-12-26', '2027-01-01', '2026-12-30');
+  assert.deepEqual([s.planned, s.done, s.lateDone, s.finished], [2, 2, 2, 2]);
+  const back = put(ts, L.undoRun(run, ts));
+  assert.equal(back.length, 1); assert.deepEqual([back[0].plan.d, back[0].rep.cur, back[0].status], ['2026-12-28', '2026-12-28', 'open']);
+});
+test('المرات اللي فاتت تتسجل لوحدها من غير ما تتكرر', () => {
+  const t = L.roll(RT({ rep: R('day', '2026-12-26') }), '2026-12-29');
+  assert.equal(t.plan.d, '2026-12-29'); assert.deepEqual(t.miss, ['2026-12-26', '2026-12-27', '2026-12-28']);
+  assert.equal(L.roll(t, '2026-12-29'), t);
+  const ts = put([t], L.finishRep(t, '2026-12-29'));
+  const x = L.repStats(ts[0], ts, '2026-12-01', '2026-12-31', '2026-12-29'); assert.deepEqual([x.done, x.missed, x.streak], [1, 3, 1]);
+  assert.equal(L.taskStats(ts, '2026-12-26', '2026-12-29', '2026-12-29').rate, .25);
+  const wk = RT({ rep: R('week', '2026-12-28') }); assert.equal(L.roll(wk, '2026-12-30'), wk); assert.ok(L.isLate({ plan: wk.plan }, '2026-12-30'));
+});
+test('آخر مرة تقفل المهمة، والتفويت يتسجل', () => {
+  const t = RT({ rep: R('day', '2026-12-28', { until: '2026-12-29' }) });
+  const s = L.skipRep(t, '2026-12-28'); assert.deepEqual([s.plan.d, s.miss], ['2026-12-29', ['2026-12-28']]);
+  const end = L.finishRep(s, '2026-12-29'); assert.equal(end.length, 1); assert.equal(end[0][1].status, 'done');
+  assert.equal(L.skipRep(s, '2026-12-29').status, 'cancel');
+});
+test('التذكير: بالوقت المحلي، للجاي بس، وكل المرات الجاية', () => {
+  const now = new Date(2026, 11, 29, 10, 0), t = RT({ rep: R('day', '2026-12-29'), rem: { t: '09:30', b: 0 } });
+  const r = L.reminders([t], now);
+  assert.equal(r.length, 30); assert.equal(+new Date(r[0].at), +new Date(2026, 11, 30, 9, 30));
+  assert.equal(+new Date(L.reminders([{ ...t, rep: null, plan: { s: 'day', d: '2027-01-05' }, rem: { t: '08:00', b: 1 } }], now)[0].at), +new Date(2027, 0, 4, 8, 0));
+  assert.equal(L.reminders([{ ...t, status: 'done' }], now).length, 0);
+});
