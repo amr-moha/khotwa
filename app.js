@@ -13,6 +13,7 @@ const count = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : `${n} 
 const tasksN = n => count(n, 'مهمة واحدة', 'مهمتين', 'مهام', 'مهمة');
 const daysN = n => count(n, 'يوم واحد', 'يومين', 'أيام', 'يوم');
 const mins = m => m < 60 ? `${num(m)} دقيقة` : m % 60 ? `${num(m / 60)} ساعة` : count(m / 60, 'ساعة', 'ساعتين', 'ساعات', 'ساعة');
+const hm = m => { const h = Math.floor(m / 60), r = Math.round(m % 60); return h && r ? `${mins(h * 60)} و${mins(r)}` : mins(Math.round(m)); };
 const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const SHORT = ['أحد', 'اثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت'];
 const fmt = (d, o) => new Intl.DateTimeFormat('ar-EG-u-nu-latn', o).format(L.toDate(d));
@@ -28,7 +29,7 @@ const I = {
 
 // ---------- البيانات ----------
 let habits = [], tasks = [], projects = [], labels = [], logs = new Map(), cfg = {}, look = K.LOOK, img = '';
-const DEFAULTS = { cap: 180, ws: 6, areas: ['شغل', 'مذاكرة', 'كورسات', 'مهارات', 'أمور شخصية'] };
+const DEFAULTS = { cap: 180, ws: 6, brief: { on: true, t: '07:30' }, areas: ['شغل', 'مذاكرة', 'كورسات', 'مهارات', 'أمور شخصية'] };
 function index() {
   habits = []; tasks = []; projects = []; labels = []; logs = new Map(); cfg = DEFAULTS; look = K.LOOK; img = '';
   for (const [id, d] of S.all()) {
@@ -69,8 +70,8 @@ function save(changes, msg) {
 const saveItem = (x, msg) => save([[x.id, strip(x)]], msg);
 
 // ---------- حالة الشاشة ----------
-const ui = { tab: 'routine', day: null, area: '', scope: 'day', date: null, rs: 'week', rd: null, view: 'all', open: new Set(), label: '', fp: '', proj: null, pv: 'wbs', zoom: '' };
-const TABS = ['routine', 'tasks', 'plan', 'reports'];
+const ui = { tab: 'home', day: null, area: '', scope: 'day', date: null, rs: 'week', rd: null, view: 'all', open: new Set(), label: '', fp: '', proj: null, pv: 'wbs', zoom: '' };
+const TABS = ['home', 'routine', 'tasks', 'plan', 'reports'];
 const segs = (name, map, cur) => `<div class="seg">${Object.entries(map).map(([k, v]) => `<button data-a="${name}" data-id="${k}" aria-pressed="${k === cur}">${v}</button>`).join('')}</div>`;
 const stepper = (a, label) => `<div class="step"><button class="icon" data-a="${a}" data-id="-1" aria-label="السابق">${I.prev}</button><button data-a="${a}" data-id="0">${label}</button><button class="icon" data-a="${a}" data-id="1" aria-label="التالي">${I.next}</button></div>`;
 const meter = p => `<div class="meter"><span style="width:${Math.round(p * 100)}%"></span></div>`;
@@ -82,13 +83,52 @@ function render() {
   const key = focus?.dataset?.a && [focus.dataset.a, focus.dataset.id, focus.dataset.p, focus.dataset.n];
   for (const t of TABS) $('s-' + t).hidden = t !== ui.tab;
   for (const b of $('nav').children) b.dataset.id === ui.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
-  ({ routine, tasks: board, plan, reports })[ui.tab]();
+  document.body.classList.toggle('home', ui.tab === 'home');
+  ({ home, routine, tasks: board, plan, reports })[ui.tab]();
   if (key && !focus.isConnected) [...document.querySelectorAll(`[data-a="${key[0]}"]`)].find(b => b.dataset.id === key[1] && b.dataset.p === key[2] && b.dataset.n === key[3])?.focus({ preventScroll: true });
   const st = S.status();
   $('sync').textContent = { local: navigator.onLine ? 'على الجهاز ده بس' : 'أوفلاين، محفوظ على الجهاز', out: 'سجّل دخول', ok: 'متزامن', saving: 'بيحفظ', error: S.problem() === 'expired' ? 'سجّل دخول تاني' : 'أوفلاين، محفوظ على الجهاز', full: 'مساحة المتصفح مليانة' }[st];
   $('sync').classList.toggle('warn', !['ok', 'saving'].includes(st));
 }
-S.onChange(() => { render(); N.push(L.reminders(tasks, new Date())); });
+S.onChange(() => { render(); N.push([...cfg.brief.on ? L.briefs(tasks, habits, cfg.brief.t, new Date()) : [], ...L.reminders(tasks, new Date())]); });
+
+// ---------- يومي ----------
+// السما بتتغير مع الوقت، والشمس مكانها على القوس هو مكانك في اليوم (من 5 الصبح لنص الليل، من اليمين للشمال)
+const sky = h => h < 5 || h >= 19 ? 'night' : h < 9 ? 'dawn' : h < 16 ? 'noon' : 'dusk';
+function arc(now, list) {
+  const at = h => { const t = Math.min(1, Math.max(0, (h - 5) / 19)); return { t, x: 180 + 160 * Math.cos(Math.PI * t), y: 140 - 118 * Math.sin(Math.PI * t) }; };
+  const h = now.getHours() + now.getMinutes() / 60, s = at(h < 5 ? 24 : h), night = sky(h) === 'night', d = 'M340 140A160 118 0 0 0 20 140';
+  const bells = list.filter(e => !e.done && !e.p && e.t.rem && !e.t.rem.b).map(e => { const [a, b] = e.t.rem.t.split(':'), p = at(+a + b / 60); return `<circle class="bell" cx="${p.x}" cy="${p.y}" r="4.5"><title>${esc(e.t.name)} ${clock(e.t.rem.t)}</title></circle>`; }).join('');
+  return `<svg class="arc" viewBox="0 0 360 150" aria-hidden="true"><path d="${d}"/><path class="gone" d="${d}" pathLength="100" style="stroke-dasharray:${s.t * 100} 100"/>${bells}<circle class="halo" cx="${s.x}" cy="${s.y}" r="19"/><circle class="orb" cx="${s.x}" cy="${s.y}" r="11"/>${night ? `<circle class="bite" cx="${s.x + 5}" cy="${s.y - 4}" r="9"/>` : ''}</svg>`;
+}
+function home() {
+  K.loadFont('Aref Ruqaa');
+  const now = new Date(), T = today(), h = now.getHours(), b = L.dayBrief(tasks, habits, T), open = b.list.filter(e => !e.done), done = b.list.length - open.length;
+  document.body.dataset.sky = sky(h);
+  const need = open.reduce((a, e) => a + L.dayMin(e), 0), idea = tasks.find(t => t.status === 'open' && t.bucket === 'now' && !t.plan);
+  const line = !b.list.length ? b.late.length ? 'مفيش مهام متحددة للنهارده، بس في متأخرات محتاجة قرارك.' : 'يومك لسه فاضي. اختار أهم حاجة وابدأ بيها.' : !open.length ? 'خلصت كل مهام النهارده. تسلم إيدك.' : need ? `محتاج حوالي ${hm(need)} من ${mins(cfg.cap)} متاحة ليك${need > cfg.cap ? '. اليوم زحمة، أجّل حاجة' : ''}.` : 'ركز على واحدة واحدة، والباقي ييجي وراها.';
+  $('band').innerHTML = `<div class="hero"><div class="hi"><h1>${h >= 5 && h < 12 ? 'صباح الخير' : 'مساء الخير'}</h1><p class="when">${DAYS[now.getDay()]} ${dmy(T)}</p><p>${line}</p></div>
+    <div class="dome">${arc(now, b.list)}<div class="left">${b.list.length ? open.length ? `<b>${open.length}</b><span>${done ? `باقي من ${b.list.length}` : open.length > 2 && open.length < 11 ? 'مهام النهارده' : 'مهمة النهارده'}</span>` : `<b>${done}</b><span>خلصوا كلهم</span>` : '<span>يوم مفتوح</span>'}</div></div></div>`;
+  const first = open[0], rest = b.list.filter(e => e !== first), tm = L.addDays(T, 1), nx = L.dayBrief(tasks, habits, tm).list.filter(e => !e.done);
+  const tags = e => `<span class="tags">${e.p ? `<span>من: ${esc(e.t.name)}</span>` : ''}${e.t.prio === 1 ? '<span class="p1">مهمة جداً</span>' : ''}${chips(e.t)}<span>${esc(e.t.area)}</span>${projTag(e.t)}${e.min ? `<span>${mins(e.min)}</span>` : ''}${e.p ? '' : repTags(e.t)}</span>`;
+  const lead = first ? `<h2>ابدأ بدي</h2><button class="name" data-a="editTask" data-id="${first.t.id}"><b>${esc(first.p ? first.p.name : first.t.name)}</b>${tags(first)}</button><div class="row"><button class="main" data-a="${first.p ? 'tpart' : 'task'}" data-id="${first.t.id}" data-p="${first.p?.id || ''}">خلصتها</button><button data-a="when" ${enAttrs(first)}>المعاد</button></div>`
+    : idea ? `<h2>${b.list.length ? 'لسه عندك وقت؟' : 'إيه رأيك تبدأ بدي؟'}</h2><button class="name" data-a="editTask" data-id="${idea.id}"><b>${esc(idea.name)}</b>${tags({ t: idea, p: null, min: idea.min })}</button><div class="row"><button class="main" data-a="startNow" data-id="${idea.id}">حطها النهارده</button><button data-a="tab" data-id="tasks">اختار غيرها</button></div>`
+    : `<h2>${b.list.length ? 'خد نفسك' : 'دماغك مليانة؟'}</h2><p>${b.list.length ? 'مفيش حاجة تانية مستنياك النهارده.' : 'اكتب كل اللي شاغلك مرة واحدة، والترتيب بعدين.'}</p><div class="row"><button class="main" data-a="dump">فضّي دماغك</button></div>`;
+  const hab = b.habits.map(x => { const f = L.dayFrac(x, T, logs), v = logs.get(L.logId(T, x.id))?.v || 0; return `<button class="ring" data-a="${x.measure === 'check' ? 'habit' : 'value'}" data-id="${x.id}" aria-pressed="${f >= 1}" aria-label="${esc(x.name)}، ${pct(f)}"><i style="--f:${Math.round(f * 100)}%"></i><span>${esc(x.name)}${x.measure !== 'check' && v ? `<small>${num(v)} من ${num(L.target(x))}</small>` : ''}</span></button>`; }).join('');
+  $('s-home').innerHTML = `<div class="lead">${lead}</div><div class="cols"><div>
+    ${b.late.length ? `<div class="late"><div class="row"><h2>${count(b.late.length, 'متأخرة واحدة محتاجة', 'متأخرتين محتاجين', 'متأخرات محتاجة', 'متأخرة محتاجة')} قرارك</h2><button data-a="goDay">خد قرار</button></div>${b.late.slice(0, 3).map(e => `<div class="item">${esc(e.p ? `${e.p.name} (${e.t.name})` : e.t.name)} <small>كان معادها ${planLabel(e.plan)}</small></div>`).join('')}</div>` : ''}
+    ${rest.length ? `<h2 class="sec">${first ? 'وبعدها' : 'اللي خلص النهارده'}</h2><div class="list block">${rest.map(entryRow).join('')}</div>` : ''}
+    </div><div>
+    ${hab ? `<div class="block"><h2 class="sec">روتين النهارده</h2><div class="rings">${hab}</div></div>` : ''}
+    <div class="block"><h2 class="sec">بكرة</h2><p class="dim">${nx.length ? `${tasksN(nx.length)}: ${nx.slice(0, 3).map(e => esc(e.p ? e.p.name : e.t.name)).join('، ')}${nx.length > 3 ? ' وغيرهم' : ''}` : 'لسه مفيش حاجة متخططة.'}</p></div>
+    <div class="bell-row"><span>${cfg.brief.on ? `ملخص الصبح الساعة ${clock(cfg.brief.t)}` : 'ملخص الصبح مقفول'}${cfg.brief.on && N.state() !== 'on' ? '<small class="hot">الإشعارات مش مفعّلة على الجهاز ده</small>' : ''}</span><button data-a="brief">${cfg.brief.on && N.state() !== 'on' ? 'فعّلها' : 'تعديل'}</button></div>
+    </div></div>`;
+}
+function briefForm() {
+  openDlg('ملخص الصبح', `<p class="dim">إشعار واحد كل يوم فيه عدد مهامك والمتأخرات والعادات، وتبدأ بإيه.</p><fieldset><legend>الإشعار</legend>${radios('on', { 1: 'شغال', 0: 'مقفول' }, cfg.brief.on ? 1 : 0)}</fieldset>
+    <label>الساعة<input name="t" type="time" required value="${cfg.brief.t}"></label><div id="pushSet">${pushSettings()}</div><small>الملخص بيتجهز لأسبوعين قدام، وبيتحدث كل ما تفتح التطبيق.</small>`,
+  f => { const on = dlg.querySelector('[name=on]:checked').value === '1'; save([['settings', { ...S.all().get('settings'), brief: { on, t: f.t.value } }]], on ? `ملخص الصبح هيوصلك الساعة ${clock(f.t.value)}` : 'ملخص الصبح اتقفل'); });
+}
 
 // ---------- الروتين ----------
 const unitOf = h => h.measure === 'time' ? 'دقيقة' : h.unit || '';
@@ -646,11 +686,11 @@ function settingsForm() {
     <div class="two"><label>ساعات المهام المتاحة في اليوم<input name="cap" type="number" min="0.5" max="16" step="any" value="${cfg.cap / 60}"></label><label>أول الأسبوع<select name="ws">${[6, 0, 1].map(i => `<option value="${i}" ${cfg.ws === i ? 'selected' : ''}>${DAYS[i]}</option>`).join('')}</select></label></div>
     <label>المجالات (كل مجال في سطر)<textarea name="areas" rows="5">${esc(cfg.areas.join('\n'))}</textarea></label>
     <fieldset><legend>المظهر</legend><div class="row"><button type="button" data-a="quotes">الاقتباسات</button><button type="button" data-a="screens">خلفيات الشاشات</button></div></fieldset>
-    <fieldset><legend>إشعارات التذكير</legend><div id="pushSet">${pushSettings()}</div></fieldset>
+    <fieldset><legend>إشعارات التذكير</legend><div id="pushSet">${pushSettings()}</div><div class="row"><button type="button" data-a="brief">ملخص الصبح</button></div></fieldset>
     <fieldset><legend>نسخة احتياطية</legend><div class="row"><button type="button" data-a="export">تنزيل نسخة</button><button type="button" data-a="import">استرجاع نسخة</button></div><input id="file" type="file" accept="application/json,.json" hidden></fieldset>`,
   f => {
     const areas = [...new Set(f.areas.value.split('\n').map(x => x.trim()).filter(Boolean))];
-    save([['settings', { cap: Math.round((+f.cap.value || 3) * 60), ws: +f.ws.value, areas: areas.length ? areas : DEFAULTS.areas }]], 'اتحفظت');
+    save([['settings', { ...S.all().get('settings'), cap: Math.round((+f.cap.value || 3) * 60), ws: +f.ws.value, areas: areas.length ? areas : DEFAULTS.areas }]], 'اتحفظت');
   });
 }
 const opts = (map, cur) => Object.entries(map).map(([k, v]) => `<option value="${k}" ${String(cur) === k ? 'selected' : ''}>${v}</option>`).join('');
@@ -686,7 +726,7 @@ function screensForm() {
   () => { save([['look', { ...look, screens: draft.screens, head: draft.head }], ['bgimage', draft.img ? { src: draft.img } : null]], 'الخلفيات اتحفظت'); });
   drawSw();
 }
-const TARGETS = () => target === 'all' ? TABS : [target];
+const TARGETS = () => target === 'all' ? TABS.slice(1) : [target];
 function drawSw() {
   const c = draft.screens[TARGETS()[0]] || '', same = TARGETS().every(t => (draft.screens[t] || '') === c);
   $('sw').innerHTML = `<button type="button" class="auto" data-a="setBg" data-id="" aria-pressed="${same && !c}">تلقائي</button>` + Object.entries(COLORS).map(([h, n]) => `<button type="button" data-a="setBg" data-id="${h}" style="background:${h}" title="${n}" aria-label="${n}" aria-pressed="${same && c === h}"></button>`).join('');
@@ -716,7 +756,8 @@ function setLog(h, v) {
 const go = tab => { ui.tab = tab; history.replaceState(null, '', '#' + tab); scrollTo(0, 0); render(); };
 const A = {
   tab: b => { ui.day = ui.date = ui.rd = null; go(b.dataset.id); },
-  settings: settingsForm, close: () => dlg.close(), login: loginForm,
+  brief: briefForm, settings: settingsForm,
+  startNow: b => { const t = task(b.dataset.id); setPlan(t, '', { s: 'day', d: today() }, 'بقت من مهام النهارده'); }, close: () => dlg.close(), login: loginForm,
   open: b => { const i = b.dataset.id; ui.open.has(i) ? ui.open.delete(i) : ui.open.add(i); render(); },
   day: b => { ui.day = b.dataset.id === today() ? null : b.dataset.id; render(); },
   rweek: b => { const n = +b.dataset.id, x = n ? L.addDays(ui.day || today(), 7 * n) : today(); ui.day = x >= today() ? null : x; render(); },
@@ -802,7 +843,7 @@ const A = {
   },
   import: () => { const i = $('file'); i.onchange = async () => { try { const j = JSON.parse(await i.files[0].text()), ok = Object.entries(j.docs).filter(([k, v]) => /^((settings|look|bgimage)$|[lhtgb]_)/.test(k) && v && typeof v === 'object'); if (j.app !== 'khotwa' || !ok.length) throw 0; dlg.close(); save(ok, `اترجع ${ok.length} عنصر`); } catch { toast('الملف ده مش نسخة من التطبيق'); } }; i.click(); },
 };
-const pushDraw = () => { if ($('pushSet')) $('pushSet').innerHTML = pushSettings(); else if (dlg.open) repNote(); };
+const pushDraw = () => { if (ui.tab === 'home') home(); if ($('pushSet')) $('pushSet').innerHTML = pushSettings(); else if (dlg.open) repNote(); };
 const b_close = sel => { const d = dlg.querySelector(sel); if (d) d.open = false; };
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (b) A[b.dataset.a]?.(b);
@@ -811,7 +852,7 @@ document.addEventListener('click', e => {
 addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TABS.includes(t) && t !== ui.tab) { ui.tab = t; render(); } });
 for (const x of ['online', 'offline']) addEventListener(x, render);
 let shownDay = today();
-setInterval(() => { N.tick(L.reminders(tasks, new Date(Date.now() - 3e5)), r => toast(`تذكير: ${r.title}، ${r.body}`)); if (shownDay !== today()) { shownDay = today(); render(); } }, 30000);
+setInterval(() => { N.tick(L.reminders(tasks, new Date(Date.now() - 3e5)), r => toast(`تذكير: ${r.title}، ${r.body}`)); if (shownDay !== today()) { shownDay = today(); render(); } else if (ui.tab === 'home' && !dlg.open && new Date().getMinutes() % 5 === 0) render(); }, 30000);
 
 const back = await S.fromLink().catch(() => { toast('اللينك منتهي. اطلب واحد جديد'); return null; });
 if (TABS.includes(location.hash.slice(1))) ui.tab = location.hash.slice(1);

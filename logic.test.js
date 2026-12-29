@@ -117,3 +117,10 @@ test('التذكير: بالوقت المحلي، للجاي بس، وكل ال�
   assert.equal(+new Date(L.reminders([{ ...t, rep: null, plan: { s: 'day', d: '2027-01-05' }, rem: { t: '08:00', b: 1 } }], now)[0].at), +new Date(2027, 0, 4, 8, 0));
   assert.equal(L.reminders([{ ...t, status: 'done' }], now).length, 0);
 });
+test('ملخص الصبح: كل يوم بحالته، والمتكررة واللي هتتأخر محسوبين', () => {
+  const ts = [RT({ id: 'a', name: 'يومية', prio: 2, rep: R('day', '2026-12-29') }), { id: 'b', name: 'مرة', prio: 1, status: 'open', plan: { s: 'day', d: '2026-12-29' } }];
+  const b = L.briefs(ts, [], '07:30', new Date(2026, 11, 29, 6, 0));
+  assert.equal(b.length, 14); assert.equal(+new Date(b[0].at), +new Date(2026, 11, 29, 7, 30));
+  assert.equal(b[0].body, 'عندك مهمتين. ابدأ بـ «مرة».'); assert.equal(b[1].body, 'عندك مهمة واحدة ومتأخرة واحدة. ابدأ بـ «يومية».');
+  assert.equal(L.briefs([], [], '07:30', new Date(2026, 11, 29, 8, 0))[0].body, 'يومك لسه فاضي. اختار أهم حاجة وابدأ بيها.');
+});

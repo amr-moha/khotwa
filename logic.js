@@ -236,6 +236,31 @@ export function reminders(tasks, now) {
   return [...out.values()].sort((a, b) => a.at.localeCompare(b.at)).slice(0, 500);
 }
 
+// ---------- ملخص اليوم ----------
+// صورة اليوم d لو مفيش حاجة اتغيرت من دلوقتي: مهامه بالأهم، والمتأخر، والعادات المطلوبة
+export function dayBrief(tasks, habits, d) {
+  const ens = entries(tasks.map(t => roll(t, d))), key = en => (en.done ? 10 : 0) + (en.t.prio || 2);
+  return { list: ens.filter(en => covers(en.plan, d)).sort((a, b) => key(a) - key(b)), late: ens.filter(en => isLate(en, d)), habits: habits.filter(h => isDue(h, d)) };
+}
+const say = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : `${n} ${n % 100 >= 3 && n % 100 <= 10 ? few : many}`;
+export function briefText(b) {
+  const open = b.list.filter(en => !en.done), first = open[0] || b.late[0], out = [];
+  if (open.length) out.push(say(open.length, 'مهمة واحدة', 'مهمتين', 'مهام', 'مهمة'));
+  if (b.late.length) out.push(say(b.late.length, 'متأخرة واحدة', 'متأخرتين', 'متأخرات', 'متأخرة'));
+  if (b.habits.length) out.push(say(b.habits.length, 'عادة واحدة', 'عادتين', 'عادات', 'عادة'));
+  const name = first && (first.p ? first.p.name : first.t.name);
+  return out.length ? `عندك ${out.join(' و')}.${name ? ` ابدأ بـ «${name.length > 90 ? name.slice(0, 90) + '…' : name}».` : ''}` : 'يومك لسه فاضي. اختار أهم حاجة وابدأ بيها.';
+}
+// إشعار الصبح لأسبوعين قدام، وبيتحدث مع كل تعديل
+export function briefs(tasks, habits, time, now) {
+  const [h, m] = time.split(':').map(Number), out = [];
+  for (let i = 0; i < 14; i++) {
+    const d = addDays(iso(now), i), at = toDate(d); at.setHours(h, m);
+    if (at > now) out.push({ task: 'brief', at: at.toISOString(), title: 'صباح الخير، ده ملخص يومك', body: briefText(dayBrief(tasks, habits, d)) });
+  }
+  return out;
+}
+
 // ---------- المشاريع ----------
 // مهمة معادها لسه بعيد، عشان أنشطة المشاريع الطويلة متزحمش قائمة «دلوقتي».
 export const isFar = (t, today) => !!t.plan && t.plan.d > addDays(today, 14);

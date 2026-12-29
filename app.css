@@ -37,7 +37,7 @@ input[type=color]{padding:4px;cursor:pointer}input[type=range]{padding:0;accent-
 .logo{font-size:22px;margin-inline-end:auto}
 .top button{background:none;border-color:transparent;color:#fff}.top button:hover{background:#ffffff1f}
 .sync{font-size:14px;padding-inline:10px}.sync::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#8fe0c4;margin-inline-end:7px}.sync.warn::before{background:#ff9068}
-#nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:var(--deep);padding:8px 10px calc(6px + env(safe-area-inset-bottom));border-top:1px solid #ffffff26}
+#nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:repeat(5,1fr);gap:5px;background:var(--deep);padding:8px 10px calc(6px + env(safe-area-inset-bottom));border-top:1px solid #ffffff26}
 #nav button{display:grid;justify-items:center;gap:2px;font-size:13px;font-weight:500;padding:5px 2px}
 #nav button,.top .bar>button{background:#ffffff1c;border-color:#ffffff59}#nav button:hover,.top .bar>button:hover{background:#ffffff38;border-color:#fff}
 #nav [aria-current],#nav [aria-current]:hover{background:#fff;border-color:#fff;color:var(--deep);font-weight:600}
@@ -157,3 +157,28 @@ body{padding-bottom:0}
 .tick.soon{border-style:dashed;opacity:.5;pointer-events:none}
 fieldset .rep[hidden],[hidden]{display:none!important}
 #dlgMsg{flex:1 0 100%;margin:0;color:var(--hot);font-weight:600}#dlgMsg:empty{display:none}
+
+/* يومي: السما بتتغير حسب الساعة */
+.home{--gold:#ffd58a}
+.home[data-sky=dawn]{--deep:#2a3563;--s2:#774566;--s3:#ad5140}
+.home[data-sky=noon]{--deep:#0a4470;--s2:#125f8a;--s3:#1c7294}
+.home[data-sky=dusk]{--deep:#33264f;--s2:#743a58;--s3:#a84c36;--gold:#ffc07a}
+.home[data-sky=night]{--deep:#0a1130;--s2:#141d48;--s3:#27346b;--gold:#e9ecff}
+.home .top{background:linear-gradient(var(--deep) 10%,var(--s2) 62%,var(--s3))}
+.home #band{padding-block:14px 74px}
+.hero{display:grid;gap:10px;justify-items:center;text-align:center}
+.hero h1{font:700 clamp(46px,13vw,76px)/1.35 "Aref Ruqaa","IBM Plex Sans Arabic",serif;color:var(--gold)}
+.hero h1{padding-bottom:10px}.hero .when{font-size:18px;font-weight:500;margin-bottom:6px}.hero .hi p:last-child{max-width:34ch;margin-inline:auto;text-wrap:balance;color:#ffffffe6}
+.dome{position:relative;width:min(380px,100%)}
+.arc{display:block;width:100%;height:auto;overflow:visible}.arc path{stroke:#ffffff52;stroke-width:2;stroke-dasharray:1 7}.arc .gone{stroke:var(--gold);stroke-width:3;stroke-linecap:butt}
+.arc circle{stroke:none}.orb{fill:var(--gold)}.halo{fill:var(--gold);opacity:.22}.bite{fill:var(--s2)}.arc .bell{fill:#fff;stroke:var(--s2);stroke-width:2}
+.left{position:absolute;inset:auto 0 4px;display:grid;justify-items:center;line-height:1.1}.left b{font-size:68px;font-weight:600}.left span{font-size:17px;margin-top:4px}
+.lead{position:relative;margin:-78px 0 32px;padding:22px 20px;border-radius:20px;background:var(--bg);border:1px solid var(--line);box-shadow:0 18px 40px -22px #0a1130a6;display:grid;gap:12px}
+.lead h2{font-size:15px;color:var(--teal)}.lead .name b{font-size:clamp(23px,5.6vw,32px);line-height:1.35;margin-bottom:4px}.lead .main{padding-inline:28px;min-height:50px}
+.rings{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.ring{display:flex;align-items:center;gap:10px;text-align:start;padding:9px 12px}.ring span{overflow-wrap:anywhere;line-height:1.35}.ring small{display:block}
+.ring i{width:28px;height:28px;flex:none;border-radius:50%;background:radial-gradient(var(--field) 54%,#0000 57%),conic-gradient(var(--teal) var(--f),var(--track) 0)}.ring[aria-pressed=true]{border-color:var(--teal);font-weight:600}.ring[aria-pressed=true] i{background:var(--teal)}
+.bell-row{display:flex;align-items:center;gap:12px;padding-top:14px;border-top:1px solid var(--line)}.bell-row>span{flex:1}.bell-row small{display:block}
+@media(max-width:819px){#nav button{font-size:12.5px}}
+@media(min-width:820px){.hero{grid-template-columns:1fr 400px;align-items:end;justify-items:start;text-align:start;gap:40px}.hero .hi{padding-bottom:18px}.hero .hi p:last-child{margin-inline:0;font-size:18px}.lead{padding:28px 32px}.home #band{padding-block:18px 104px}.lead{margin-top:-100px}}
+@media(max-width:1000px) and (min-width:820px){#nav button{padding-inline:9px}.logo{margin-inline-end:8px}}
+@media(prefers-reduced-motion:no-preference){.halo{animation:glow 5s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes glow{50%{transform:scale(1.35);opacity:.12}}}
