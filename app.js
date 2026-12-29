@@ -55,6 +55,8 @@ const withDays = (plan, days) => plan?.s === 'day' ? { s: 'day', d: plan.d, ...(
 const strip = ({ id, ...d }) => d;
 let toastTimer;
 function toast(msg, undo) {
+  // النافذة المفتوحة بتغطي الرسالة، فبتتكتب جواها كمان جنب زرار الحفظ
+  if ($('dlgMsg')) $('dlgMsg').textContent = msg;
   $('toast').innerHTML = `<span>${esc(msg)}</span>${undo ? '<button>تراجع</button>' : ''}`;
   if (undo) $('toast').querySelector('button').onclick = () => { $('toast').hidden = true; undo(); };
   $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 6000);
@@ -366,7 +368,7 @@ function labelsForm() {
 const PS = { day: 'يوم محدد أو تاريخ بداية', week: 'خلال أسبوع', month: 'خلال شهر', year: 'خلال سنة' };
 function endNote() {
   const o = $('endNote'), f = dlg.querySelector('form').elements; if (!o) return;
-  o.textContent = f.ps.value === 'day' && f.pd.value && +f.days.value > 1 ? `هتخلص ${fd(L.addDays(f.pd.value, Math.round(+f.days.value) - 1))}` : '';
+  o.textContent = !f.ru?.value && f.ps.value === 'day' && f.pd.value && +f.days.value > 1 ? `هتخلص ${fd(L.addDays(f.pd.value, Math.round(+f.days.value) - 1))}` : '';
 }
 const daysOf = f => Math.min(3650, Math.max(0, Math.round(+f.days?.value || 0)));
 function setPlan(t, pid, plan, msg) {
@@ -429,10 +431,21 @@ function reports() {
 const dlg = $('dlg');
 let submit;
 function openDlg(title, body, onSubmit, { ok = 'حفظ', extra = '' } = {}) {
-  dlg.innerHTML = `<form method="dialog"><h2 id="dlgTitle">${title}</h2>${body}<div class="foot">${ok ? `<button class="main" value="ok">${ok}</button>` : ''}<button type="button" data-a="close">${ok ? 'رجوع' : 'إغلاق'}</button>${extra}</div></form>`;
+  dlg.innerHTML = `<form method="dialog" novalidate><h2 id="dlgTitle">${title}</h2>${body}<div class="foot"><p id="dlgMsg" role="alert"></p>${ok ? `<button class="main" value="ok">${ok}</button>` : ''}<button type="button" data-a="close">${ok ? 'رجوع' : 'إغلاق'}</button>${extra}</div></form>`;
   submit = onSubmit; if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
 }
-dlg.addEventListener('submit', e => { e.preventDefault(); if (submit?.(dlg.querySelector('form').elements) !== false) dlg.close(); });
+// المراجعة بنفسنا بدل المتصفح: خانة مخفية متمنعش الحفظ، وأي نقص يتقال بالعربي وبنروح لمكانه.
+const wrong = i => { const v = i.validity; return v.customError ? i.validationMessage : v.valueMissing ? 'الخانة دي لازم تتملي' : v.tooShort ? `لازم ${i.minLength} حروف على الأقل` : v.typeMismatch ? 'الإيميل مش مكتوب صح' : v.rangeUnderflow ? `أقل رقم ${i.min}` : v.rangeOverflow ? `أكبر رقم ${i.max}` : 'القيمة مش صح'; };
+dlg.addEventListener('submit', e => {
+  e.preventDefault();
+  const f = dlg.querySelector('form').elements, say = m => { $('dlgMsg').textContent = m; };
+  say('');
+  const bad = [...f].find(i => i.willValidate && !i.checkValidity() && !i.closest('[hidden],.gen'));
+  if (bad) { const n = bad.closest('label')?.firstChild?.textContent.trim(); say(`${n ? n + ': ' : ''}${wrong(bad)}`); bad.scrollIntoView({ block: 'center' }); return bad.focus({ preventScroll: true }); }
+  if (submit?.(f) !== false) dlg.close();
+  else if (!$('dlgMsg').textContent && !$('authNote')) say('كمّل البيانات الناقصة الأول');
+});
+dlg.addEventListener('input', () => { if ($('dlgMsg')) $('dlgMsg').textContent = ''; }, true);
 const radios = (name, map, cur) => `<div class="pick">${Object.entries(map).map(([k, v]) => `<label><input type="radio" name="${name}" value="${k}" ${String(cur) === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div>`;
 
 // خانة تاريخ بصيغة يوم/شهر/سنة على أي جهاز. الخانة المخفية بتشيل القيمة بس، والنتيجة بنرسمها إحنا،
@@ -537,7 +550,7 @@ function taskForm(t) {
   const isNew = !t.id; dlg.dataset.task = t.id || '';
   openDlg(isNew ? 'مهمة جديدة' : 'تعديل المهمة', `
     <label>المهمة<input name="name" required value="${esc(t.name)}"></label>
-    <div class="two"><label>المجال<select name="area">${[...new Set([...cfg.areas, t.area])].map(a => `<option ${a === t.area ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></label><label>محتاجة كام دقيقة؟<input name="min" type="number" min="0" step="5" value="${t.min || ''}"></label></div>
+    <div class="two"><label>المجال<select name="area">${[...new Set([...cfg.areas, t.area])].map(a => `<option ${a === t.area ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></label><label>محتاجة كام دقيقة؟<input name="min" type="number" min="0" step="any" value="${t.min || ''}"></label></div>
     ${projects.length ? `<div class="two"><label>المشروع<select name="proj"><option value="">من غير مشروع</option>${projects.map(g => `<option value="${g.id}" ${g.id === t.proj ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label><label>القسم<select name="sec">${secOptions(project(t.proj), t.sec)}</select></label></div>` : ''}
     <fieldset><legend>Labels</legend><div class="pick" id="lpick">${labels.map(l => labelPick(l, (t.labels || []).includes(l.id))).join('')}</div><div class="addl"><input id="lnew" placeholder="label جديد" aria-label="اسم label جديد"><button type="button" data-a="newLabel">أضف</button></div></fieldset>
     <fieldset><legend>الأولوية</legend>${radios('prio', PRIO, t.prio)}</fieldset>
@@ -550,9 +563,8 @@ function taskForm(t) {
   f => {
     if (!f.name.value.trim()) return false;
     let rep = readRep(f, t);
-    const days = daysOf(f), rem = f.remB?.value ? { t: f.remT.value || '09:00', b: +f.remB.value } : null;
+    const days = rep ? Math.min(daysOf(f), repGap(rep)) : daysOf(f), rem = f.remB?.value ? { t: f.remT.value || '09:00', b: +f.remB.value } : null;
     if (rep === false) return false;
-    if (rep) { const next = L.nextOcc(rep, rep.cur); if (next && days > L.daysBetween(rep.cur, next)) { toast('المدة أطول من التكرار. قلل الأيام أو باعد بين المرات'); return false; } }
     const base = rep ? { s: 'day', d: t.rep && f.pd.value === t.plan?.d ? t.plan.d : rep.cur } : planFrom(f);
     if (rem && !base) { toast('حدد معاد للمهمة عشان نقدر نفكرك بيها'); return false; }
     const plan = withDays(base, days), same = JSON.stringify(plan) === JSON.stringify(t.plan), parts = readParts(t.parts);
@@ -574,7 +586,7 @@ function taskForm(t) {
 // حقول التكرار والتذكير في نموذج المهمة
 function repFields(t) {
   const r = t.rep, order = [0, 1, 2, 3, 4, 5, 6].map(i => (i + cfg.ws) % 7);
-  return `<fieldset><legend>التكرار</legend><div class="two"><label>بتتكرر؟<select name="ru"><option value="">من غير تكرار</option>${opts(REP, r?.u)}</select></label><label class="rep">كل كام <span id="rnU"></span><input name="rn" type="number" min="1" max="365" step="1" value="${r?.n || 1}"></label></div>
+  return `<fieldset><legend>التكرار</legend><div class="two"><label>بتتكرر؟<select name="ru"><option value="">من غير تكرار</option>${opts(REP, r?.u)}</select></label><label class="rep"><span>كل كام <span id="rnU"></span></span><input name="rn" type="number" min="1" max="365" step="1" value="${r?.n || 1}"></label></div>
     <div class="pick rep" id="rwBox">${order.map(i => `<label><input type="checkbox" name="rw" value="${i}" ${r?.w?.includes(i) ? 'checked' : ''}><span>${DAYS[i]}</span></label>`).join('')}</div>
     <div class="two rep"><label>بتنتهي<select name="re">${opts({ '': 'من غير نهاية', until: 'في تاريخ', times: 'بعد عدد مرات' }, r?.times ? 'times' : r?.until ? 'until' : '')}</select></label><label id="ruBox">آخر يوم${dateField('name="rd"', r?.times ? '' : r?.until)}</label><label id="rtBox">عدد المرات<input name="rt" type="number" min="1" max="1000" step="1" value="${r?.times || ''}"></label></div><small id="repNote" class="rep"></small></fieldset>
     <fieldset><legend>التذكير</legend><div class="two"><label>فكّرني<select name="remB"><option value="">من غير تذكير</option>${opts(BEFORE, t.rem?.b)}</select></label><label id="remTB">الساعة<input name="remT" type="time" value="${t.rem?.t || '09:00'}"></label></div><div id="remState"></div></fieldset>`;
@@ -597,6 +609,8 @@ function readRep(f, t, quiet) {
   if (f.re.value === 'times') { if (!(+f.rt.value >= 1)) return no('اكتب عدد المرات'); r.times = Math.round(+f.rt.value); r.until = L.nthOcc(r, r.times); if (r.until < r.cur) return no('المهمة اتكررت أكتر من العدد ده بالفعل'); }
   return r;
 }
+// المدة مينفعش تعدي على المرة اللي بعدها
+const repGap = r => Math.min(...L.occs({ ...r, until: null }, L.addDays(r.cur, -1), '9999', 8).map((d, i, a) => i ? L.daysBetween(a[i - 1], d) : 3650));
 function repNote() {
   const f = dlg.querySelector('form')?.elements; if (!f?.ru) return;
   const u = f.ru.value, t = (dlg.dataset.task && task(dlg.dataset.task)) || {};
@@ -605,7 +619,7 @@ function repNote() {
   $('rwBox').hidden = u !== 'week'; $('ruBox').hidden = f.re.value !== 'until'; $('rtBox').hidden = f.re.value !== 'times';
   $('rnU').textContent = { day: 'يوم', week: 'أسبوع', month: 'شهر', year: 'سنة' }[u] || '';
   const r = readRep(f, t, true);
-  $('repNote').textContent = r ? `${repText(r)}. المرات الجاية: ${L.occs(r, L.addDays(r.cur, -1), '9999', 3).map(fd).join('، ')}${r.times ? `. آخر مرة ${dmy(r.until)}` : ''}` : '';
+  $('repNote').textContent = r ? `${repText(r)}. المرات الجاية: ${L.occs(r, L.addDays(r.cur, -1), '9999', 3).map(fd).join('، ')}${r.times ? `. آخر مرة ${dmy(r.until)}` : ''}${daysOf(f) > repGap(r) ? `. المدة هتبقى ${daysN(repGap(r))} بس، لأن المرة اللي بعدها بتبدأ` : ''}` : '';
   $('remTB').hidden = !f.remB.value; $('remState').innerHTML = f.remB.value ? pushBox() : '';
 }
 // حالة الإشعارات على الجهاز ده
@@ -629,7 +643,7 @@ function settingsForm() {
     : u ? `<p>داخل بحساب <bdi>${esc(u.email)}</bdi></p>${S.problem() === 'expired' ? '<p class="hot">الجلسة انتهت. اخرج وادخل تاني، بياناتك محفوظة على الجهاز.</p>' : ''}<div class="row"><button type="button" data-a="sync">مزامنة دلوقتي</button><button type="button" data-a="${S.problem() === 'expired' ? 'login' : 'logout'}">${S.problem() === 'expired' ? 'سجّل دخول تاني' : 'خروج'}</button></div>`
     : '<p class="dim">سجّل دخول عشان الموبايل والكمبيوتر يشوفوا نفس البيانات.</p><div class="row"><button type="button" class="main" data-a="login">دخول أو حساب جديد</button></div>';
   openDlg('الإعدادات', `<fieldset><legend>الحساب والمزامنة</legend>${acc}</fieldset>
-    <div class="two"><label>ساعات المهام المتاحة في اليوم<input name="cap" type="number" min="0.5" max="16" step="0.5" value="${cfg.cap / 60}"></label><label>أول الأسبوع<select name="ws">${[6, 0, 1].map(i => `<option value="${i}" ${cfg.ws === i ? 'selected' : ''}>${DAYS[i]}</option>`).join('')}</select></label></div>
+    <div class="two"><label>ساعات المهام المتاحة في اليوم<input name="cap" type="number" min="0.5" max="16" step="any" value="${cfg.cap / 60}"></label><label>أول الأسبوع<select name="ws">${[6, 0, 1].map(i => `<option value="${i}" ${cfg.ws === i ? 'selected' : ''}>${DAYS[i]}</option>`).join('')}</select></label></div>
     <label>المجالات (كل مجال في سطر)<textarea name="areas" rows="5">${esc(cfg.areas.join('\n'))}</textarea></label>
     <fieldset><legend>المظهر</legend><div class="row"><button type="button" data-a="quotes">الاقتباسات</button><button type="button" data-a="screens">خلفيات الشاشات</button></div></fieldset>
     <fieldset><legend>إشعارات التذكير</legend><div id="pushSet">${pushSettings()}</div></fieldset>
