@@ -412,9 +412,9 @@ function openDlg(title, body, onSubmit, { ok = 'حفظ', extra = '' } = {}) {
 dlg.addEventListener('submit', e => { e.preventDefault(); if (submit?.(dlg.querySelector('form').elements) !== false) dlg.close(); });
 const radios = (name, map, cur) => `<div class="pick">${Object.entries(map).map(([k, v]) => `<label><input type="radio" name="${name}" value="${k}" ${String(cur) === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div>`;
 
-// خانة تاريخ بصيغة يوم/شهر/سنة على أي جهاز. خانة المتصفح الأصلية مخفية وبتشيل القيمة وبتفتح النتيجة،
-// لأن شكلها بيتغير حسب لغة الجهاز ومينفعش نتحكم فيه.
-const dateField = (attrs, v, req) => `<span class="date"><input class="d-text" inputmode="numeric" placeholder="يوم/شهر/سنة" dir="ltr" autocomplete="off" value="${v ? dmy(v) : ''}" ${req ? 'required' : ''}><input ${attrs} type="date" value="${v || ''}" tabindex="-1" aria-hidden="true"><button type="button" class="icon" data-a="pickDate" aria-label="افتح النتيجة"><svg viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg></button></span>`;
+// خانة تاريخ بصيغة يوم/شهر/سنة على أي جهاز. الخانة المخفية بتشيل القيمة بس، والنتيجة بنرسمها إحنا،
+// لأن نتيجة المتصفح مبتفتحش من زرار على كل الأجهزة وشكلها بيتغير حسب لغة الجهاز.
+const dateField = (attrs, v, req) => `<span class="date"><input class="d-text" inputmode="numeric" placeholder="يوم/شهر/سنة" dir="ltr" autocomplete="off" value="${v ? dmy(v) : ''}" ${req ? 'required' : ''}><input ${attrs} type="date" value="${v || ''}" hidden><button type="button" class="icon" data-a="pickDate" aria-label="افتح النتيجة"><svg viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg></button></span>`;
 const latin = s => s.replace(/[٠-٩]/g, c => c.charCodeAt(0) - 1632).replace(/[۰-۹]/g, c => c.charCodeAt(0) - 1776);
 function parseDmy(s) {
   const m = latin(s).trim().match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4}|\d{2})$/); if (!m) return null;
@@ -432,7 +432,21 @@ function typedDate(i, e) {
   nat.value = v || '';
   i.setCustomValidity(v === null ? 'اكتب التاريخ يوم/شهر/سنة، مثلاً 05/01/2027' : v && nat.min && v < nat.min ? 'اختار تاريخ النهارده أو بعده' : '');
 }
-dlg.addEventListener('change', e => { const x = e.target; if (x.type === 'date') { const i = x.previousElementSibling; i.value = x.value ? dmy(x.value) : ''; typedDate(i); endNote(); } else if (x.classList.contains('d-text') && x.nextElementSibling.value) x.value = dmy(x.nextElementSibling.value); });
+dlg.addEventListener('change', e => { const x = e.target; if (x.id === 'calY' || x.id === 'calMo') { calM = `${$('calY').value}-${$('calMo').value}-01`; drawCal(); } else if (x.classList.contains('d-text') && x.nextElementSibling.value) x.value = dmy(x.nextElementSibling.value); });
+// النتيجة
+let calI, calM;
+function drawCal() {
+  const nat = calI.nextElementSibling, T = today(), y = +calM.slice(0, 4), lead = (L.toDate(calM).getDay() - cfg.ws + 7) % 7, y0 = +T.slice(0, 4);
+  const years = [...new Set([...Array(14)].map((_, i) => y0 - 3 + i).concat(y))].sort((a, b) => a - b);
+  let box = $('calp'); if (!box) { box = document.createElement('div'); box.id = 'calp'; box.dataset.a = 'calClose'; dlg.append(box); }
+  box.innerHTML = `<div class="calc" data-a="none" role="group" aria-label="اختار التاريخ"><div class="line"><button type="button" class="icon" data-a="calMove" data-n="-1" aria-label="الشهر السابق">${I.prev}</button>
+    <select id="calMo" aria-label="الشهر">${[...Array(12)].map((_, i) => { const m = String(i + 1).padStart(2, '0'); return `<option value="${m}" ${m === calM.slice(5, 7) ? 'selected' : ''}>${fmt(`2027-${m}-01`, { month: 'long' })}</option>`; }).join('')}</select><select id="calY" aria-label="السنة">${years.map(v => `<option ${v === y ? 'selected' : ''}>${v}</option>`).join('')}</select>
+    <button type="button" class="icon" data-a="calMove" data-n="1" aria-label="الشهر التالي">${I.next}</button></div>
+    <div class="cal">${[0, 1, 2, 3, 4, 5, 6].map(i => `<span class="dim">${SHORT[(i + cfg.ws) % 7]}</span>`).join('')}${'<span></span>'.repeat(lead)}${L.eachDay(calM, L.period('month', calM).end).map(d => `<button type="button" data-a="calPick" data-id="${d}" class="${d === T ? 'now' : ''}" aria-pressed="${d === nat.value}" aria-label="${DAYS[L.toDate(d).getDay()]} ${dmy(d)}" ${nat.min && d < nat.min ? 'disabled' : ''}>${+d.slice(8)}</button>`).join('')}</div>
+    <div class="row"><button type="button" class="main" data-a="calPick" data-id="${T}">النهارده</button>${calI.required ? '' : '<button type="button" data-a="calPick" data-id="">امسح التاريخ</button>'}<button type="button" data-a="calClose">رجوع</button></div></div>`;
+}
+const closeCal = () => { const b = $('calp'); if (!b) return false; b.remove(); calI.parentElement.querySelector('button').focus(); return true; };
+dlg.addEventListener('cancel', e => { if (closeCal()) e.preventDefault(); });
 // الكتابة في خانة رقم بتستبدل الرقم القديم على طول
 document.addEventListener('focusin', e => { if (e.target.type === 'number') e.target.select(); });
 
@@ -675,7 +689,9 @@ const A = {
     b_close('.gen'); weightNote();
   },
   quotes: quotesForm, tryAnim: () => previewQuote(true), screens: screensForm, setBg: b => setBg(b.dataset.id),
-  pickDate: b => { const n = b.previousElementSibling; try { n.showPicker(); } catch { n.focus(); } },
+  pickDate: b => { calI = b.parentElement.querySelector('.d-text'); calM = (calI.nextElementSibling.value || today()).slice(0, 8) + '01'; drawCal(); $('calp').querySelector('[aria-pressed=true],.now,.cal button:not(:disabled)')?.focus(); },
+  calMove: b => { calM = L.shift('month', calM, +b.dataset.n); drawCal(); $('calp').querySelector(`[data-a=calMove][data-n="${b.dataset.n}"]`).focus(); }, calClose: closeCal,
+  calPick: b => { calI.value = b.dataset.id ? dmy(b.dataset.id) : ''; typedDate(calI); endNote(); closeCal(); },
   noImg: () => { draft.img = ''; drawSw(); },
   pickImg: () => { const i = $('imgf'); i.onchange = async () => { try { draft.img = await K.shrink(i.files[0]); drawSw(); } catch { toast('الصورة دي مش مدعومة. جرب JPG أو PNG'); } }; i.click(); },
   sync: () => S.sync(),

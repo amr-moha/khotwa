@@ -29,7 +29,8 @@ textarea{resize:vertical}
 .qprev{position:sticky;top:0;z-index:1;padding:12px;border-radius:12px;text-align:center;overflow:hidden}
 body.pic::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(color-mix(in srgb,var(--bg) 86%,transparent) 0 0),var(--pic) center/cover}body.pic{background:none}html{background:var(--bg)}
 .sw{display:flex;flex-wrap:wrap;gap:8px}.sw button{width:44px;padding:0;border:2px solid var(--line)}.sw button[aria-pressed=true]{outline:3px solid var(--teal);outline-offset:2px}.sw .auto{width:auto;padding-inline:12px}
-.date{position:relative;display:grid;grid-template-columns:1fr 44px;gap:4px}.date .d-text{text-align:right}.date input[type=date]{position:absolute;inset:auto 0 0 auto;width:44px;height:44px;opacity:0;pointer-events:none}.d-text:user-invalid{border-color:var(--hot)}
+.date{position:relative;display:grid;grid-template-columns:1fr 44px;gap:4px}.date .d-text{text-align:right}#calp{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:16px;background:#04191b99}.calc{width:min(360px,100%);display:grid;gap:12px;padding:16px;border-radius:16px;background:var(--bg)}.calc .cal button{min-height:44px;padding:0;place-content:center}.calc .cal [aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:var(--on);font-weight:600}.calc button:disabled{opacity:.35;cursor:default}
+.d-text:user-invalid{border-color:var(--hot)}
 input[type=color]{padding:4px;cursor:pointer}input[type=range]{padding:0;accent-color:var(--teal);border:0}
 .top{background:var(--deep);color:#fff;padding-top:env(safe-area-inset-top)}
 .bar{display:flex;align-items:center;gap:8px;min-height:60px}
