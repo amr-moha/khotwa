@@ -78,7 +78,7 @@ button.name{border:0;background:none;padding:0}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{min-height:40px;padding:4px 14px;border-radius:20px}.chips [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .quick{display:grid;grid-template-columns:1fr auto;gap:8px}.quick button:last-child{grid-column:1/-1}
 .filters{display:grid;gap:10px;margin-block:14px 24px}
-.lane{min-height:120px}.lane.over{outline:2px dashed var(--teal);outline-offset:8px;border-radius:8px}
+.later{margin-top:32px}.later>p{margin:4px 0 8px}.lane{min-height:120px}.lane.over{outline:2px dashed var(--teal);outline-offset:8px;border-radius:8px}
 summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}summary::before{content:"+";width:22px;color:var(--teal);font-size:20px}details[open]>summary::before{content:"−"}
 
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.cal .dim{text-align:center;font-size:13px}

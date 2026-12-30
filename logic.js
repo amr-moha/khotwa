@@ -77,8 +77,24 @@ export function habitPlan(h, logged) {
 
 // ---------- العادات ----------
 export const logId = (date, hid) => `l_${date}_${hid}`;
+// off: فترات العادة فيها في «بعدين» [من، إلى]. آخر فترة من غير نهاية = لسه في «بعدين». أيامها مش مطلوبة، واللي قبلها بيفضل في التقارير.
+export const isLater = h => !!h.off?.length && !h.off.at(-1)[1];
+const isOff = (h, date) => (h.off || []).some(([a, b]) => date >= a && !(b && date > b));
+const isIdea = h => isLater(h) && h.off[0][0] <= h.start;
+// اللي اتسجل فيها حاجة النهارده بتتوقف من بكرة، عشان تسجيل النهارده ميضيعش
+export function setLater(h, on, today, logged) {
+  if (on === isLater(h)) return h;
+  if (on) return { ...h, off: [...(h.off || []), [logged ? addDays(today, 1) : today, null]] };
+  if (isIdea(h)) return { ...h, start: today, off: [] };
+  const a = h.off.at(-1)[0];
+  return { ...h, off: [...h.off.slice(0, -1), ...(a < today ? [[a, addDays(today, -1)]] : [])] };
+}
+export const liveIn = (h, from, to) => {
+  const a = h.start > from ? h.start : from;
+  return a <= to && !(h.end && h.end < from) && !(h.off || []).some(([x, y]) => x <= a && !(y && y < to));
+};
 export const isDue = (h, date) =>
-  date >= h.start && !(h.end && date > h.end) && (h.days || [0, 1, 2, 3, 4, 5, 6]).includes(toDate(date).getDay());
+  date >= h.start && !isOff(h, date) && !(h.end && date > h.end) && (h.days || [0, 1, 2, 3, 4, 5, 6]).includes(toDate(date).getDay());
 export const target = h => h.measure === 'check' ? 1 : Number(h.target) || 1;
 export function dayFrac(h, date, logs) {
   const l = logs.get(logId(date, h.id));
@@ -120,7 +136,7 @@ export function habitLogs(h, logs) {
 }
 export function forecast(h, logs, today) {
   const mine = habitLogs(h, logs), logged = mine.reduce((a, l) => a + l.v, 0), plan = habitPlan(h, logged);
-  const from = h.start > addDays(today, -13) ? h.start : addDays(today, -13);
+  const back = h.off?.at(-1)?.[1], from = [h.start, addDays(today, -13), back ? addDays(back, 1) : ''].sort().at(-1);
   const span = daysBetween(from, today) + 1;
   const avg = mine.filter(l => l.d >= from && l.d <= today).reduce((a, l) => a + l.v, 0) / Math.max(1, span);
   const eta = plan.remaining > 0 && span >= 3 && avg > 0 && plan.remaining / avg < 36500
@@ -331,7 +347,7 @@ export function parseActs(text, start, chain) {
 // ---------- المقترحات ----------
 export function suggestions({ habits, tasks, logs, today, cap, fmtDate, projects = [] }) {
   const out = [], add = (level, text) => out.push({ level, text });
-  const active = habits.filter(h => !h.end), open = tasks.filter(t => t.status === 'open'), ens = entries(tasks);
+  const active = habits.filter(h => !h.end && !isLater(h)), open = tasks.filter(t => t.status === 'open'), ens = entries(tasks);
   const late = ens.filter(en => isLate(en, today));
   if (late.length) add(2, `عندك ${late.length} في المتأخرات. خد قرار فيهم الأول: ترحيل أو تأجيل أو إلغاء.`);
   for (const g of projects) {

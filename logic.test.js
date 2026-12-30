@@ -149,3 +149,14 @@ test('المهام الفرعية بتدخل نسبة التنفيذ حتى لو
   assert.ok(t.parts.every(p => !p.done)); near(L.taskStats([t], '2026-12-28', '2026-12-28', '2026-12-29').rate, .5);
   near(L.repStats(t, [t], '2026-12-28', '2026-12-28', '2026-12-29').rate, .5);
 });
+test('عادة في «بعدين» مش مطلوبة ولا بتأثر على اللي فات، وبتبدأ من يوم ما تتفعل', () => {
+  const T = '2026-12-29', Y = '2026-12-28', idea = L.setLater(H({ start: '2026-12-20' }), true, '2026-12-20');
+  assert.ok(L.isLater(idea)); assert.ok(!L.isDue(idea, T)); assert.ok(!L.liveIn(idea, '2026-12-01', '2026-12-31'));
+  assert.equal(L.adherence([idea], new Map(), '2026-12-20', T, T).n, 0);
+  const on = L.setLater(idea, false, T); assert.equal(on.start, T); assert.ok(L.isDue(on, T)); assert.ok(!L.isLater(on));
+  const p = L.setLater(H({ start: '2026-12-20' }), true, '2026-12-25');
+  assert.ok(L.isDue(p, '2026-12-24')); assert.ok(!L.isDue(p, '2026-12-25')); assert.ok(L.liveIn(p, '2026-12-20', '2026-12-26')); assert.ok(!L.liveIn(p, '2026-12-26', T));
+  const r = L.setLater(p, false, T); assert.ok(!L.isDue(r, Y)); assert.ok(L.isDue(r, T)); assert.equal(r.start, '2026-12-20');
+  const l = L.setLater(H({ start: '2026-12-20' }), true, T, true); assert.ok(L.isDue(l, T)); assert.ok(!L.isDue(l, '2026-12-30'));
+  assert.deepEqual(L.setLater(l, false, T).off, []); assert.equal(L.setLater(on, false, T), on);
+});

@@ -154,18 +154,21 @@ function habitRow(h, d) {
       <small class="${f.late ? 'hot' : ''}">${f.pct >= 1 ? 'الخطة خلصت.' : f.eta ? `على معدلك الحالي هتخلص ${fd(f.eta)}` : 'توقع ميعاد الانتهاء بيظهر بعد 3 أيام تسجيل'}${h.goal && f.pct < 1 ? `، والمستهدف ${fd(h.goal)}` : ''}</small></div>` : ''}
   </div>`;
 }
+const laterRow = h => `<div class="item"><div class="line"><button class="name" data-a="editHabit" data-id="${h.id}"><b>${esc(h.name)}</b><span class="tags">${h.measure === 'check' ? '' : `<span>${num(L.target(h))} ${esc(unitOf(h))}</span>`}${h.days.length < 7 ? `<span>${h.days.map(i => DAYS[i]).join(' و')}</span>` : ''}${(h.subs || []).length ? `<span>${subsN(h.subs.length)}</span>` : ''}</span></button><button data-a="startHabit" data-id="${h.id}" aria-label="ابدأ: ${esc(h.name)}">ابدأها</button></div></div>`;
 function routine() {
   const T = today(), d = ui.day || T, p = dayPct(d), wk = L.period('week', d, cfg.ws), due = habits.filter(h => L.isDue(h, d));
   const full = due.filter(h => L.dayFrac(h, d, logs) >= 1).length;
-  const others = habits.filter(h => !h.end && !L.isDue(h, d) && h.start <= d);
+  const later = habits.filter(h => !h.end && L.isLater(h)), others = habits.filter(h => !h.end && !L.isLater(h) && !L.isDue(h, d) && h.start <= d);
   $('band').innerHTML = `<div class="head"><div><h1>${fd(d)}</h1><small>${[T, L.addDays(T, -1)].includes(d) ? `${dmy(d)}${due.length ? '، ' : ''}` : ''}${due.length ? full ? `${full} من ${count(due.length, 'عادة واحدة', 'عادتين', 'عادات', 'عادة')} خلصت` : `${count(due.length, 'عادة واحدة', 'عادتين', 'عادات', 'عادة')} في اليوم ده` : ''}</small></div>
     ${!p ? '' : `<span class="big">${pct(p)}</span>`}${stepper('rweek', 'النهارده')}</div>
     <div class="week">${L.eachDay(wk.start, wk.end).map(x => { const q = x <= T ? dayPct(x) : null; return `<button data-a="day" data-id="${x}" aria-pressed="${x === d}" ${x > T ? 'disabled style="opacity:.45"' : ''} aria-label="${fd(x)} ${q === null ? '' : pct(q)}">${SHORT[L.toDate(x).getDay()]}<b>${+x.slice(8)}</b><i><span style="width:${(q || 0) * 100}%"></span></i></button>`; }).join('')}</div>`;
   const ens = L.entries(tasks), now = ens.filter(e => L.covers(e.plan, T)), late = ens.filter(e => L.isLate(e, T)).length;
   $('s-routine').innerHTML = `<div class="cols"><div>
     <div class="row sec"><h2>الروتين اليومي</h2><button class="main" data-a="newHabit">عادة جديدة</button></div>
-    ${habits.some(h => !h.end) ? `<div class="list">${due.map(h => habitRow(h, d)).join('') || '<p class="item dim">مفيش عادات في اليوم ده.</p>'}</div>` : `<div class="empty"><h3>ابدأ بعادة أو اتنين بس</h3><p>اختار واحدة وعدّل فيها، أو ضيف عادة من عندك.</p><div class="chips"><button data-a="newHabit" data-id="quran">حفظ القرآن (بالعدد)</button><button data-a="newHabit" data-id="read">القراءة (بالوقت)</button><button data-a="newHabit" data-id="check">عادة تم أو لأ</button></div></div>`}
+    ${due.length || habits.some(h => !h.end && !L.isLater(h)) ? `<div class="list">${due.map(h => habitRow(h, d)).join('') || '<p class="item dim">مفيش عادات في اليوم ده.</p>'}</div>` : `<div class="empty"><h3>ابدأ بعادة أو اتنين بس</h3><p>اختار واحدة وعدّل فيها، أو ضيف عادة من عندك.</p><div class="chips"><button data-a="newHabit" data-id="quran">حفظ القرآن (بالعدد)</button><button data-a="newHabit" data-id="read">القراءة (بالوقت)</button><button data-a="newHabit" data-id="check">عادة تم أو لأ</button></div></div>`}
     ${others.length ? `<p class="dim" style="margin-top:12px">مش مطلوبة في اليوم ده: ${others.map(h => `<button class="text" data-a="editHabit" data-id="${h.id}">${esc(h.name)}</button>`).join('')}</p>` : ''}
+    <div class="later"><h2>بعدين <span class="dim">${later.length || ''}</span></h2><p class="dim">عادات عايز تعملها بس لسه مبدأتش فيها. مش بتتحسب في التقدم ولا التقارير لحد ما تبدأها.</p>
+    ${later.length ? `<div class="list">${later.map(laterRow).join('')}</div>` : ''}${addLine('later', 'عادة عايز تبدأها بعدين')}</div>
     </div><div>
     <div class="row sec"><h2>مهام النهارده</h2><button data-a="goDay">افتح الخطة</button></div>
     ${late ? `<p class="hot" style="margin-bottom:8px">${tasksN(late)} في المتأخرات محتاجة قرارك. <button class="text" data-a="goDay">شوفها</button></p>` : ''}
@@ -203,13 +206,15 @@ function subBox(t) {
   const parts = t.parts || [], open = ui.open.has(t.id), p = L.taskPct(t); if (!parts.length) return '';
   return `<div class="prog">${meter(p)}<b>${pct(p)}</b><button class="text" data-a="open" data-id="${t.id}" aria-expanded="${open}">${open ? 'إخفاء' : subsN(parts.length)}</button></div>${open ? `<div class="parts">${partRows(t)}${t.status === 'open' ? addSub(t.id) : ''}</div>` : ''}`;
 }
-const addSub = id => `<form class="addsub"><input data-new="${id}" placeholder="مهمة فرعية جديدة" aria-label="مهمة فرعية جديدة" autocomplete="off"><button>أضف</button></form>`;
+const addLine = (id, label) => `<form class="addsub"><input data-new="${id}" placeholder="${label}" aria-label="${label}" autocomplete="off"><button>أضف</button></form>`;
+const addSub = id => addLine(id, 'مهمة فرعية جديدة');
 const partRows = t => t.parts.map(p => { const on = p.done || t.status === 'done'; return `<div class="line ${on ? 'done' : ''}">${t.status === 'cancel' ? '' : tick('tpart', t.id, on, p.name, `data-p="${p.id}"`)}<span class="name">${esc(p.name)}</span>${p.date ? `<small>${fd(p.date)}</small>` : ''}</div>`; }).join('');
 document.addEventListener('submit', e => {
   const i = e.target.matches('.addsub') && e.target.querySelector('input'); if (!i) return;
   e.preventDefault(); const name = i.value.trim(), id = i.dataset.new, x = { id: uid('p'), name }; if (!name) return i.focus();
   i.value = '';
-  if (id.startsWith('h_')) { const h = habit(id); saveHabit({ ...h, subs: [...h.subs, x] }, h); }
+  if (id === 'later') saveItem(L.setLater({ ...newHabit(), id: uid('h'), name, target: 1, goal: null, subs: [] }, true, today()), 'اتضافت في «بعدين»');
+  else if (id.startsWith('h_')) { const h = habit(id); saveHabit({ ...h, subs: [...h.subs, x] }, h); }
   else saveItem({ ...task(id), parts: [...task(id).parts, x] });
   document.querySelector(`main [data-new="${id}"]`)?.focus({ preventScroll: true });
 });
@@ -451,7 +456,7 @@ function reports() {
   const T = today(), s = ui.rs, d = ui.rd || T, P = L.period(s, d, cfg.ws), prev = L.period(s, L.shift(s, d, -1, cfg.ws), cfg.ws);
   const title = s === 'day' ? fd(d) : s === 'week' ? `${dmy(P.start)} إلى ${dmy(P.end)}` : s === 'month' ? fmt(d, { month: 'long', year: 'numeric' }) : `سنة ${d.slice(0, 4)}`;
   $('band').innerHTML = `<div class="head"><div><h1>${title}</h1><small>تقرير ${{ day: 'اليوم', week: 'الأسبوع', month: 'الشهر', year: 'السنة' }[s]}</small></div>${segs('rscope', { day: 'يوم', week: 'أسبوع', month: 'شهر', year: 'سنة' }, s)}${stepper('rstep', s === 'day' ? 'النهارده' : 'الحالي')}</div>`;
-  const live = habits.filter(h => h.start <= P.end && !(h.end && h.end < P.start));
+  const live = habits.filter(h => L.liveIn(h, P.start, P.end));
   const ad = L.adherence(live, logs, P.start, P.end, T), ad0 = L.adherence(habits, logs, prev.start, prev.end, T);
   const ts = L.taskStats(tasks, P.start, P.end, T), ts0 = L.taskStats(tasks, prev.start, prev.end, T);
   const lateNow = L.entries(tasks).filter(e => L.isLate(e, T));
@@ -601,14 +606,16 @@ function habitKind() {
   $('tLabel').textContent = m === 'time' ? 'كام دقيقة في اليوم' : 'المستهدف في اليوم';
 }
 
+const newHabit = () => ({ name: '', measure: 'check', target: '', unit: '', days: [0, 1, 2, 3, 4, 5, 6], start: today(), goal: '', parts: [], at: Date.now() });
 function habitForm(h, preset) {
   const P = { quran: { name: 'حفظ القرآن', measure: 'count', target: 1, unit: 'صفحة' }, read: { name: 'القراءة', measure: 'time', target: 30 } }[preset];
   const isNew = !h;
-  h ||= { name: '', measure: 'check', target: '', unit: '', days: [0, 1, 2, 3, 4, 5, 6], start: today(), goal: '', parts: [], at: Date.now(), ...P };
+  h ||= { ...newHabit(), ...P };
   const order = [0, 1, 2, 3, 4, 5, 6].map(i => (i + cfg.ws) % 7);
   openDlg(isNew ? 'عادة جديدة' : 'تعديل العادة', `
     <label>اسم العادة<input name="name" required value="${esc(h.name)}"></label>
     ${partsEditor(h.subs || [], 'sub')}
+    <fieldset><legend>القائمة</legend>${radios('bucket', { now: 'دلوقتي', later: 'بعدين' }, L.isLater(h) ? 'later' : 'now')}</fieldset>
     <fieldset><legend>بتتقاس بإيه؟</legend>${radios('measure', { check: 'تم أو لأ', count: 'عدد', time: 'وقت' }, h.measure)}</fieldset>
     <div class="two"><label id="fTarget"><span id="tLabel"></span><input name="target" type="number" min="0.1" step="any" value="${h.target || ''}"></label><label id="fUnit">الوحدة<input name="unit" placeholder="صفحة، آية، كوب" value="${esc(h.unit)}"></label></div>
     <fieldset><legend>أيام العادة</legend><div class="pick">${order.map(i => `<label><input type="checkbox" name="days" value="${i}" ${h.days.includes(i) ? 'checked' : ''}><span>${DAYS[i]}</span></label>`).join('')}</div></fieldset>
@@ -618,8 +625,9 @@ function habitForm(h, preset) {
   f => {
     const measure = dlg.querySelector('[name=measure]:checked').value, days = [...dlg.querySelectorAll('[name=days]:checked')].map(i => +i.value);
     if (!f.name.value.trim() || (measure !== 'check' && !(+f.target.value > 0)) || !days.length) { toast(!days.length ? 'اختار يوم واحد على الأقل' : 'اكتب الاسم والمستهدف'); return false; }
-    saveHabit({ ...h, id: h.id || uid('h'), subs: readParts('sub', h.subs), name: f.name.value.trim(), measure, target: measure === 'check' ? 1 : +f.target.value, unit: f.unit.value.trim(), days, goal: f.goal.value || null, parts: readParts('habit', h.parts) }, h, isNew ? 'العادة اتضافت' : 'اتحفظت');
-  }, { extra: isNew ? '' : `<button type="button" class="danger" data-a="stopHabit" data-id="${h.id}">إيقاف</button>` });
+    const later = dlg.querySelector('[name=bucket]:checked').value === 'later', moved = later !== L.isLater(h);
+    saveHabit({ ...L.setLater(h, later, today(), logs.has(L.logId(today(), h.id))), id: h.id || uid('h'), subs: readParts('sub', h.subs), name: f.name.value.trim(), measure, target: measure === 'check' ? 1 : +f.target.value, unit: f.unit.value.trim(), days, goal: f.goal.value || null, parts: readParts('habit', h.parts) }, h, moved ? later ? isNew ? 'اتضافت في «بعدين»' : 'اتنقلت لـ«بعدين»، وتاريخها محفوظ' : 'بدأت من النهارده' : isNew ? 'العادة اتضافت' : 'اتحفظت');
+  }, { extra: isNew ? '' : `<button type="button" class="danger" data-a="stopHabit" data-id="${h.id}">${L.isLater(h) && !L.habitLogs(h, logs).length ? 'حذف' : 'إيقاف'}</button>` });
   habitKind(); weightNote();
 }
 function taskForm(t) {
@@ -807,7 +815,8 @@ const A = {
     if (!r.p.done && r.frac >= 1) return toast('الجزء ده اكتمل من تسجيلك اليومي');
     saveItem({ ...h, parts: h.parts.map(p => p.id !== r.p.id ? p : p.done ? { ...p, done: false, used: 0 } : { ...p, done: true, used: r.fill }) });
   },
-  stopHabit: b => { const h = habit(b.dataset.id), y = L.addDays(today(), -1); dlg.close(); saveItem({ ...h, end: y < h.start ? h.start : y }, 'العادة اتوقفت، وتاريخها محفوظ في التقارير'); },
+  startHabit: b => saveItem(L.setLater(habit(b.dataset.id), false, today()), 'بدأت من النهارده'),
+  stopHabit: b => { const h = habit(b.dataset.id), y = L.addDays(today(), -1); dlg.close(); if (L.isLater(h) && !L.habitLogs(h, logs).length) return save([[h.id, null]], 'العادة اتحذفت'); saveItem({ ...h, end: y < h.start ? h.start : y }, 'العادة اتوقفت، وتاريخها محفوظ في التقارير'); },
   area: b => { ui.area = b.dataset.id; render(); }, label: b => { ui.label = ui.label === b.dataset.id ? '' : b.dataset.id; render(); },
   editLabels: labelsForm, delLabel: b => b.closest('.lrow').remove(),
   addLabel: () => { const n = $('lrows').children.length; $('lrows').insertAdjacentHTML('beforeend', labelRow({ name: '', color: nextColor(n) })); $('lrows').lastElementChild.querySelector('.l-name').focus(); },
