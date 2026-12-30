@@ -15,8 +15,9 @@ test('الأوزان: تساوي، ومحدد مع تلقائي، ومجموع �
   const o = L.shares([{ w: 100 }, { w: 100 }]); near(o[0], .5);
   near(L.shares([{ w: 0 }, { w: 0 }])[0], .5);
 });
-test('نسبة المهمة من أوزان أجزائها', () => {
-  near(L.taskPct({ status: 'open', parts: [{ w: 70, done: true }, {}] }), .7);
+test('المهام الفرعية أوزانها متساوية، ومن غيرها التقدم من المهمة نفسها', () => {
+  near(L.taskPct({ status: 'open', parts: [{ w: 70, done: true }, {}, {}, {}] }), .25);
+  assert.deepEqual([L.taskPct({ status: 'open', parts: [] }), L.taskPct({ status: 'done' })], [0, 1]);
   assert.equal(L.taskPct({ status: 'done', parts: [{}] }), 1);
 });
 test('خطة العادة بتتملي بالترتيب، والتعليم اليدوي مبيتحسبش مرتين', () => {
@@ -123,4 +124,28 @@ test('ملخص الصبح: كل يوم بحالته، والمتكررة وال�
   assert.equal(b.length, 14); assert.equal(+new Date(b[0].at), +new Date(2026, 11, 29, 7, 30));
   assert.equal(b[0].body, 'عندك مهمتين. ابدأ بـ «مرة».'); assert.equal(b[1].body, 'عندك مهمة واحدة ومتأخرة واحدة. ابدأ بـ «يومية».');
   assert.equal(L.briefs([], [], '07:30', new Date(2026, 11, 29, 8, 0))[0].body, 'يومك لسه فاضي. اختار أهم حاجة وابدأ بيها.');
+});
+test('«خلصت» بتقفل المهام الفرعية، وإلغاؤها بيرجّع اللي اتقفل لوحده', () => {
+  const t = { status: 'open', parts: [{ id: 'a', done: true, doneAt: '2026-12-28' }, { id: 'b' }] }, c = L.closeParts(t, '2026-12-29');
+  assert.ok(c.every(p => p.done)); assert.equal(c[0].doneAt, '2026-12-28');
+  assert.deepEqual(L.openParts({ parts: c }).map(p => p.done), [true, false]);
+  assert.deepEqual(L.openParts({ parts: [{ done: true }, { done: true }] }).map(p => p.done), [false, false]);
+});
+test('العادة بمهام فرعية: يومها بنسبة اللي خلص، وتعديل القائمة ميغيرش اللي فات', () => {
+  const h = H({ measure: 'check', start: '2026-12-27', subs: [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }] }), d = '2026-12-28', id = L.logId(d, h.id);
+  const l = L.dayLog(h, d, 0, ['a', 'b', 'c']), g = new Map([[id, l]]);
+  near(L.dayFrac(h, d, g), .75); assert.equal(l.v, 0);
+  near(L.dayFrac({ ...h, subs: [{ id: 'a' }] }, d, g), .75);
+  near(L.adherence([h], g, '2026-12-27', d, '2026-12-29').pct, .375);
+  assert.equal(L.dayLog(h, d, 0, ['a', 'b', 'c', 'd']).v, 1); assert.equal(L.dayLog(h, d, 1, []), null);
+  assert.deepEqual(L.subsDone(h, { v: 1, t: 1 }), ['a', 'b', 'c', 'd']); assert.deepEqual(L.subsDone(h, l), ['a', 'b', 'c']);
+  const q = H({ subs: h.subs }), m = L.dayLog(q, d, 5, ['a']); assert.equal(m.v, 5); near(L.dayFrac(q, d, new Map([[id, m]])), .25);
+});
+test('المهام الفرعية بتدخل نسبة التنفيذ حتى لو المهمة أو المرة ماخلصتش', () => {
+  const plan = { s: 'day', d: '2026-12-28' }, ps = [{ id: 'a', done: true }, { id: 'b' }];
+  const s = L.taskStats([{ status: 'open', plan, parts: ps }, { status: 'done', doneAt: '2026-12-28', plan }], '2026-12-28', '2026-12-28', '2026-12-29');
+  near(s.rate, .75); assert.deepEqual([s.done, s.late], [1, 1]);
+  const t = L.roll(RT({ rep: R('day', '2026-12-28'), parts: ps }), '2026-12-29');
+  assert.ok(t.parts.every(p => !p.done)); near(L.taskStats([t], '2026-12-28', '2026-12-28', '2026-12-29').rate, .5);
+  near(L.repStats(t, [t], '2026-12-28', '2026-12-28', '2026-12-29').rate, .5);
 });

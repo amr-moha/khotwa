@@ -34,6 +34,7 @@ export const covers = (plan, x) => plan?.s === 'day' && x >= plan.d && x <= plan
 export const dayMin = en => en.min / (en.plan?.n || 1);
 
 // ---------- الأوزان والنسب ----------
+// لأجزاء خطة العادة الطويلة. المهام الفرعية أوزانها متساوية دايماً.
 // الجزء اللي وزنه محدد ياخد وزنه، والباقي من 100 يتقسم بالتساوي على الأجزاء التلقائية.
 export function shares(parts) {
   if (!parts.length) return [];
@@ -47,8 +48,14 @@ export function shares(parts) {
 }
 export function taskPct(t) {
   if (t.status === 'done') return 1;
-  const parts = t.parts || [], sh = shares(parts);
-  return parts.reduce((a, p, i) => a + (p.done ? sh[i] : 0), 0);
+  const parts = t.parts || [];
+  return parts.length ? parts.filter(p => p.done).length / parts.length : 0;
+}
+// «خلصت» على المهمة كلها بتقفل اللي باقي من مهامها الفرعية (auto)، وإلغاؤها بيرجّع اللي اتقفل لوحده بس.
+export const closeParts = (t, today) => (t.parts || []).map(p => p.done ? p : { ...p, done: true, doneAt: today, auto: true });
+export function openParts(t) {
+  const ps = t.parts || [], auto = ps.some(p => p.auto), all = ps.every(p => p.done);
+  return ps.map(({ auto: a, ...p }) => (auto ? a : all) ? { ...p, done: false, doneAt: null } : p);
 }
 // خطة العادة: اللي بيتسجل كل يوم بيملا الأجزاء بالترتيب. الجزء المتعلّم عليه يدوي
 // بيستهلك الكمية اللي كانت فيه ساعتها (used) بس، عشان مفيش كمية تتحسب مرتين.
@@ -75,7 +82,18 @@ export const isDue = (h, date) =>
 export const target = h => h.measure === 'check' ? 1 : Number(h.target) || 1;
 export function dayFrac(h, date, logs) {
   const l = logs.get(logId(date, h.id));
-  return l ? Math.min(1, l.v / (l.t || 1)) : 0;
+  return l ? Math.min(1, l.n ? (l.s || []).length / l.n : l.v / (l.t || 1)) : 0;
+}
+// المهام الفرعية للعادة (subs) بتبدأ من جديد كل يوم. تسجيل اليوم: s اللي خلص منها، وn عددها ساعتها،
+// فتعديل القائمة بعدين ميغيرش نسبة الأيام اللي فاتت.
+export const subsDone = (h, l) => {
+  const ids = (h.subs || []).map(x => x.id);
+  return !l ? [] : l.n ? ids.filter(i => l.s.includes(i)) : l.v >= (l.t || 1) ? ids : [];
+};
+export function dayLog(h, d, v, s) {
+  const n = (h.subs || []).length;
+  if (n && h.measure === 'check') v = s.length === n ? 1 : 0;
+  return v || (n && s.length) ? { h: h.id, d, v, t: target(h), ...(n ? { s, n } : {}) } : null;
 }
 // متوسط الالتزام. النهارده بيدخل الحساب بس لما يتسجل فيه حاجة، عشان اليوم لسه مخلصش.
 export function adherence(habits, logs, from, to, today) {
@@ -130,22 +148,23 @@ export function entries(tasks) {
   return out;
 }
 export const isLate = (en, today) => !en.done && !!en.plan && planEnd(en.plan) < today;
+// اللي لسه مخلصش بيتحسب بنسبة اللي تم من مهامه الفرعية (part)
 export function taskStats(tasks, from, to, today) {
   const inside = d => d >= from && d <= to;
-  let planned = 0, done = 0, late = 0, lateDone = 0, finished = 0, moved = 0, missed = 0;
+  let planned = 0, done = 0, late = 0, lateDone = 0, finished = 0, moved = 0, missed = 0, part = 0;
   for (const en of entries(tasks)) {
     if (en.plan && inside(planEnd(en.plan))) {
       planned++;
       if (en.done) { done++; if (en.doneAt > planEnd(en.plan)) lateDone++; }
-      else if (isLate(en, today)) late++;
+      else { if (!en.p) part += taskPct(en.t); if (isLate(en, today)) late++; }
     }
     // المعاد القديم اللي فات قبل الترحيل يفضل محسوب على فترته كحاجة ماتعملتش.
     for (const x of en.hist) if (inside(x)) { planned++; moved++; }
     if (en.done && en.doneAt && inside(en.doneAt)) finished++;
   }
   // المرات اللي فاتت من المهام المتكررة محسوبة على يومها
-  for (const t of tasks) for (const x of t.miss || []) if (inside(x)) { planned++; missed++; }
-  return { planned, done, late, lateDone, finished, moved, missed, rate: planned ? done / planned : null };
+  for (const t of tasks) for (const x of t.miss || []) if (inside(x)) { planned++; missed++; part += t.mp?.[x] || 0; }
+  return { planned, done, late, lateDone, finished, moved, missed, part, rate: planned ? (done + part) / planned : null };
 }
 export function areaMinutes(tasks, from, to) {
   const m = new Map();
@@ -185,32 +204,34 @@ const uniq = xs => [...new Set(xs)].sort();
 const dayPlan = (t, d) => ({ s: 'day', d, ...(t.days > 1 ? { n: t.days } : {}) });
 const fresh = (t, d) => {
   const by = daysBetween(t.rep.cur, d);
-  return (t.parts || []).map(({ doneAt, hist, ...p }) => ({ ...p, done: false, ...(p.date ? { date: addDays(p.date, by) } : {}) }));
+  return (t.parts || []).map(({ doneAt, hist, auto, ...p }) => ({ ...p, done: false, ...(p.date ? { date: addDays(p.date, by) } : {}) }));
 };
 const goTo = (t, d) => ({ ...t, status: 'open', doneAt: null, plan: dayPlan(t, d), parts: fresh(t, d), hist: [], rep: { ...t.rep, cur: d } });
+// مرة فاتت. mp = نسبة اللي كان خلص منها، لو كان خلص جزء من مهامها الفرعية
+const lost = (t, days, d, run = t) => { const f = taskPct({ ...run, status: 'open' }); return { miss: uniq([...(t.miss || []), ...days]), ...(f ? { mp: { ...t.mp, [d]: f } } : {}) }; };
 // لو معاد المرة اللي بعدها جه، القديمة تتسجل إنها فاتت، والمهمة تقف على آخر مرة مطلوبة.
 export function roll(t, today) {
   if (!t.rep || t.status !== 'open' || !t.plan) return t;
   const due = occs(t.rep, t.rep.cur, today);
-  return due.length ? { ...goTo(t, due.at(-1)), miss: uniq([...(t.miss || []), t.rep.cur, ...due.slice(0, -1)]) } : t;
+  return due.length ? { ...goTo(t, due.at(-1)), ...lost(t, [t.rep.cur, ...due.slice(0, -1)], t.rep.cur) } : t;
 }
 // خلصت: نسخة مقفولة بتاريخ النهارده للتقارير، والأصل ينتقل للمعاد اللي بعده.
 export function finishRep(t, today) {
   const next = nextOcc(t.rep, t.rep.cur);
   if (!next) return [[t.id, { ...t, status: 'done', doneAt: today }]];
-  const { rep, rem, miss, ...run } = t;
+  const { rep, rem, miss, mp, ...run } = t;
   return [[t.id, goTo(t, next)], [`${t.id}_${rep.cur}`, { ...run, status: 'done', doneAt: today, from: t.id, occ: rep.cur }]];
 }
 export function skipRep(t, today) {
-  const next = nextOcc(t.rep, t.rep.cur), miss = uniq([...(t.miss || []), t.rep.cur]);
-  return next ? { ...goTo(t, next), miss } : { ...t, miss, status: 'cancel', doneAt: today };
+  const next = nextOcc(t.rep, t.rep.cur), gone = lost(t, [t.rep.cur], t.rep.cur);
+  return next ? { ...goTo(t, next), ...gone } : { ...t, ...gone, status: 'cancel', doneAt: today };
 }
 // إلغاء علامة «خلصت» من مرة قديمة: آخر مرة ترجع مفتوحة، واللي قبلها تتسجل إنها فاتت.
 export function undoRun(run, tasks) {
   const t = tasks.find(x => x.id === run.from);
   if (!t?.rep) { const { from, occ, ...rest } = run; return [[run.id, { ...rest, status: 'open', doneAt: null }]]; }
   const last = t.status === 'open' && !tasks.some(x => x.from === t.id && x.occ > run.occ);
-  return [[run.id, null], [t.id, last ? { ...t, plan: run.plan, parts: run.parts, hist: run.hist || [], rep: { ...t.rep, cur: run.occ } } : { ...t, miss: uniq([...(t.miss || []), run.occ]) }]];
+  return [[run.id, null], [t.id, last ? { ...t, plan: run.plan, parts: run.parts, hist: run.hist || [], rep: { ...t.rep, cur: run.occ } } : { ...t, ...lost(t, [run.occ], run.occ, run) }]];
 }
 // المرات الجاية اللي لسه مجاش دورها، عشان تظهر في الخطة
 export const upcoming = (tasks, to) => tasks.filter(t => t.rep && t.status === 'open' && t.plan)
@@ -219,8 +240,9 @@ export function repStats(t, tasks, from, to, today) {
   const inside = d => d >= from && d <= to, all = tasks.filter(x => x.from === t.id).map(x => x.occ);
   if (t.status === 'done') all.push(t.rep.cur);
   const miss = t.miss || [], done = all.filter(inside).length;
-  const missed = miss.filter(inside).length + (t.status === 'open' && t.plan && inside(t.rep.cur) && planEnd(t.plan) < today ? 1 : 0);
-  return { done, missed, planned: done + missed, rate: done + missed ? done / (done + missed) : null, streak: all.filter(d => !miss.length || d > miss.at(-1)).length };
+  const over = t.status === 'open' && t.plan && inside(t.rep.cur) && planEnd(t.plan) < today, missed = miss.filter(inside).length + (over ? 1 : 0);
+  const part = miss.filter(inside).reduce((a, d) => a + (t.mp?.[d] || 0), over ? taskPct(t) : 0);
+  return { done, missed, planned: done + missed, rate: done + missed ? (done + part) / (done + missed) : null, streak: all.filter(d => !miss.length || d > miss.at(-1)).length };
 }
 // ---------- التذكير ----------
 // rem: {t: 'HH:MM', b: قبلها بكام يوم}
@@ -329,8 +351,8 @@ export function suggestions({ habits, tasks, logs, today, cap, fmtDate, projects
   }
   for (const t of open) {
     const moves = (t.hist || []).length;
-    if (moves >= 3) add(1, `«${t.name}» اترحلت ${moves} مرات. قسمها لأجزاء أصغر أو ألغيها.`);
-    else if (t.min >= 120 && !(t.parts || []).length) add(0, `«${t.name}» مهمة طويلة من غير تقسيم. قسمها عشان تعرف تبدأ.`);
+    if (moves >= 3) add(1, `«${t.name}» اترحلت ${moves} مرات. قسمها لمهام فرعية أو ألغيها.`);
+    else if (t.min >= 120 && !(t.parts || []).length) add(0, `«${t.name}» مهمة طويلة من غير تقسيم. ضيف لها مهام فرعية عشان تعرف تبدأ.`);
   }
   for (const t of open) if (t.rep) {
     const x = repStats(t, tasks, addDays(today, -29), today, today);
