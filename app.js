@@ -194,9 +194,10 @@ function skip(t) { const n = L.skipRep(t, today()); saveItem(n, n.status === 'op
 
 // ---------- المهام ----------
 const planLabel = p => !p ? '' : p.s === 'day' ? p.n > 1 ? `${dmy(p.d)} إلى ${dmy(L.planEnd(p))}` : fd(p.d) : p.s === 'week' ? `أسبوع ${dmy(p.d)}` : p.s === 'month' ? fmt(p.d, { month: 'long', year: 'numeric' }) : `سنة ${p.d.slice(0, 4)}`;
+const CAN_DRAG = matchMedia('(hover:hover)').matches; // على اللمس، الضغطة المطوّلة بتفتح القايمة بدل السحب
 function taskCard(t) {
   const late = L.isLate({ done: t.status === 'done', plan: t.plan }, today());
-  return `<div class="item ${t.status === 'done' ? 'done' : ''}" ${t.status === 'open' && !t.rep ? `draggable="true" data-drag="${t.id}"` : ''}><div class="line">${t.status === 'cancel' ? '' : tick('task', t.id, t.status === 'done', `خلصت: ${t.name}`)}
+  return `<div class="item ${t.status === 'done' ? 'done' : ''}" ${CAN_DRAG && t.status === 'open' && !t.rep ? `draggable="true" data-drag="${t.id}"` : ''}><div class="line">${t.status === 'cancel' ? '' : tick('task', t.id, t.status === 'done', `خلصت: ${t.name}`)}
     <button class="name" data-a="editTask" data-id="${t.id}"><b>${esc(t.name)}</b><span class="tags">${t.prio === 1 ? '<span class="p1">مهمة جداً</span>' : ''}${chips(t)}<span>${esc(t.area)}</span>${projTag(t)}${t.min ? `<span>${mins(t.min)}</span>` : ''}${t.days > 1 ? `<span>${daysN(t.days)}</span>` : ''}${repTags(t)}${t.plan ? `<span class="${late ? 'hot' : ''}">${planLabel(t.plan)}${late ? ' (متأخرة)' : ''}</span>` : ''}</span></button>
     ${t.status === 'open' && t.rep ? t.plan.d <= today() ? `<button data-a="skip" data-id="${t.id}">فوّت المرة دي</button>` : '' : t.status === 'open' ? `<button data-a="move" data-id="${t.id}">${t.bucket === 'now' ? 'لبعدين' : 'لدلوقتي'}</button>` : t.status === 'cancel' ? `<button data-a="reopen" data-id="${t.id}">رجّعها</button>` : ''}</div>
     ${subBox(t)}</div>`;
@@ -842,6 +843,7 @@ const A = {
   },
   dump: () => openDlg('فضّي دماغك', '<p class="dim">اكتب كل حاجة في سطر من غير ترتيب. هتنزل في «بعدين» وترتبها براحتك.</p><label>اللي في دماغي<textarea name="t" rows="9"></textarea></label>', f => { const n = f.t.value.split('\n').map(x => x.trim()).filter(Boolean); if (!n.length) return false; addTasks(n); }, { ok: 'أضف الكل' }),
   editTask: b => taskForm(task(b.dataset.id)), task: b => toggleTask(task(b.dataset.id)), tpart: b => togglePart(task(b.dataset.id), b.dataset.p),
+  ctx: b => { const f = ctx.items[+b.dataset.n][1]; closeCtx(true); f(); },
   skip: b => skip(task(b.dataset.id)), stopRep: b => saveItem({ ...task(b.dataset.id), status: 'cancel', doneAt: today() }, 'التكرار وقف، واللي خلص منها محفوظ في التقارير'),
   pushOn: () => N.enable().then(ok => { if (ok) toast('الإشعارات اشتغلت على الجهاز ده'); }, () => toast('التفعيل ماكملش. اتأكد من النت وجرب تاني')).finally(pushDraw), pushOff: () => N.disable().then(() => toast('الإشعارات وقفت على الجهاز ده'), () => toast('محتاج نت عشان نوقفها')).finally(pushDraw),
   pushTest: () => N.test().then(() => toast('هيوصلك إشعار تجربة خلال دقيقة. ممكن تقفل التطبيق'), () => toast('الإشعار ماتبعتش. اتأكد من النت')),
@@ -889,6 +891,97 @@ const A = {
   },
   import: () => { const i = $('file'); i.onchange = async () => { try { const j = JSON.parse(await i.files[0].text()), ok = Object.entries(j.docs).filter(([k, v]) => /^((settings|look|bgimage)$|[lhtgb]_)/.test(k) && v && typeof v === 'object'); if (j.app !== 'khotwa' || !ok.length) throw 0; dlg.close(); save(ok, `اترجع ${ok.length} عنصر`); } catch { toast('الملف ده مش نسخة من التطبيق'); } }; i.click(); },
 };
+// ---------- قايمة الكليك اليمين ----------
+// بتفتح بالماوس، وبالضغطة المطوّلة على الموبايل، وبزرار القايمة من الكيبورد
+let ctx = null;
+// لو المتصفح منع النسخ الحديث، الطريقة القديمة بتشتغل من الضغطة نفسها
+function oldCopy(text) {
+  const a = document.createElement('textarea'); a.value = text; a.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.append(a); a.select();
+  const ok = document.execCommand('copy'); a.remove(); if (!ok) throw 0;
+}
+const copyText = x => { const text = [x.name, ...(x.parts || x.subs || []).map(p => `- ${p.name}`)].join('\n'); return Promise.resolve(navigator.clipboard?.writeText(text) ?? Promise.reject()).catch(() => oldCopy(text)).then(() => toast('النص اتنسخ'), () => toast('المتصفح منع النسخ')); };
+const newIds = ps => (ps || []).map(({ doneAt, hist, auto, used, ...p }) => ({ ...p, id: uid('p'), ...('done' in p ? { done: false } : {}) }));
+function copyTask(t, more = {}) {
+  const { from, occ, miss, mp, ...x } = strip(t), T = today(), past = !t.rep && t.plan && L.planEnd(t.plan) < T;
+  return [uid('t'), { ...x, status: 'open', doneAt: null, hist: [], ...(past ? { plan: null } : {}), parts: newIds(t.parts).map(p => p.date && p.date < T ? { ...p, date: null } : p), at: Date.now(), ...more }];
+}
+function copyProj(g) {
+  const id = uid('g'), ids = new Map(g.secs.map(s => [s.id, uid('s')]));
+  save([[id, { ...strip(g), name: `${g.name} (نسخة)`, at: Date.now(), secs: g.secs.map(s => ({ ...s, id: ids.get(s.id), parent: ids.get(s.parent) || null })) }],
+    ...inProj(g.id).filter(t => t.status !== 'cancel').map((t, i) => copyTask(t, { plan: t.plan, parts: newIds(t.parts), proj: id, sec: ids.get(t.sec) || null, at: Date.now() + i }))], 'المشروع اتنسخ بأقسامه وأنشطته');
+}
+function toProj(t) {
+  openDlg('نقل لمشروع', `<label>المشروع أو القسم<select name="to"><option value="">من غير مشروع</option>${projects.map(g => `<optgroup label="${esc(g.name)}"><option value="${g.id}|" ${t.proj === g.id && !t.sec ? 'selected' : ''}>${esc(g.name)}، من غير قسم</option>${L.wbs(g.secs).map(({ s, code }) => `<option value="${g.id}|${s.id}" ${t.proj === g.id && t.sec === s.id ? 'selected' : ''}>${code} ${esc(s.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>`,
+    f => { const [p, s] = f.to.value.split('|'); saveItem({ ...task(t.id), proj: p || null, sec: s || null }, p ? `اتنقلت لـ«${project(p).name}»` : 'خرجت من المشروع'); }, { ok: 'انقل' });
+}
+function dropPart(t, pid) {
+  const parts = t.parts.filter(p => p.id !== pid), all = t.status === 'open' && parts.length && parts.every(p => p.done);
+  if (all && t.rep) return finish({ ...t, parts });
+  saveItem({ ...t, parts, ...(all ? { status: 'done', doneAt: today() } : {}) }, 'المهمة الفرعية اتحذفت');
+}
+// كل سطر: [الاسم، اللي بيحصل، نوعه]. النص لوحده عنوان، وfalse بيتشال
+function menuFor(id, p, soon) {
+  const T = today(), tm = L.addDays(T, 1), act = (a, o) => () => A[a]({ dataset: { id, p, ...o } });
+  if (id.startsWith('g_')) { const g = project(id); return g && [['افتح', act('proj')], ['تعديل', act('editProj')], 'نسخ', ['نسخة من المشروع كله', () => copyProj(project(id))], ['نسخ النص', () => copyText(g)], '', ['حذف', act('delProj'), 'danger']]; }
+  if (id.startsWith('h_')) {
+    const h = habit(id); if (!h) return;
+    const sub = p && (h.subs || []).find(x => x.id === p), later = L.isLater(h), d = ui.day || T, due = ['home', 'routine'].includes(ui.tab) && L.isDue(h, d);
+    if (sub) return [due && [L.subsDone(h, logs.get(L.logId(d, id))).includes(p) ? 'شيل علامة خلصت' : 'خلصت', act('hsub')], ['نسخ النص', () => copyText(sub)], '', ['حذف', () => saveHabit({ ...habit(id), subs: habit(id).subs.filter(x => x.id !== p) }, habit(id), 'المهمة الفرعية اتحذفت'), 'danger']];
+    const idea = later && !L.habitLogs(h, logs).length;
+    return [due && (h.measure === 'check' ? [L.dayFrac(h, d, logs) >= 1 ? 'شيل علامة تم' : 'تم', act('habit')] : ['سجّل الرقم', act('value')]), ['تعديل', act('editHabit')],
+      'نسخ', ['نسخة تانية', () => { const x = habit(id); save([[uid('h'), { ...strip(x), name: `${x.name} (نسخة)`, start: T, end: null, off: later ? [[T, null]] : [], subs: newIds(x.subs), parts: newIds(x.parts), at: Date.now() }]], 'اتعملت نسخة'); }], ['نسخ النص', () => copyText(h)],
+      ...(h.end ? [] : ['نقل', later ? ['ابدأها من النهارده', act('startHabit')] : ['لـ«بعدين»', () => saveItem(L.setLater(habit(id), true, T, logs.has(L.logId(T, id))), 'اتنقلت لـ«بعدين»، وتاريخها محفوظ')], '', [idea ? 'حذف' : 'إيقاف', act('stopHabit'), 'danger']])];
+  }
+  const t = task(id), sub = p && t?.parts?.find(x => x.id === p); if (!t) return;
+  const at = sub ? sub.date : t.plan?.s === 'day' && t.plan.d, open = !soon && t.status === 'open' && !sub?.done, go = d => () => setPlan(task(id), p, { s: 'day', d }, d === T ? 'اتنقلت للنهارده' : 'اتنقلت لبكرة');
+  const dates = open ? ['نقل', at !== T && ['للنهارده', go(T)], at !== tm && ['لبكرة', go(tm)], ['لمعاد تاني', act('when', { p: p || '' })]] : [];
+  if (sub) return [t.status !== 'cancel' && [sub.done || t.status === 'done' ? 'شيل علامة خلصت' : 'خلصت', act('tpart')], ['نسخ النص', () => copyText(sub)], ...dates, '', ['حذف', () => dropPart(task(id), p), 'danger']];
+  return [!soon && t.status !== 'cancel' && [t.status === 'done' ? 'شيل علامة خلصت' : 'خلصت', act('task')], t.status === 'cancel' && ['رجّعها', act('reopen')], ['تعديل', act('editTask')],
+    'نسخ', ['نسخة تانية', () => save([copyTask(task(id), { name: `${t.name} (نسخة)` })], 'اتعملت نسخة')], ['نسخ النص', () => copyText(t)],
+    ...dates, open && !t.rep && [t.bucket === 'now' ? 'لـ«بعدين»' : 'لـ«دلوقتي»', act('move')], open && projects.length > 0 && ['لمشروع أو قسم', () => toProj(task(id))],
+    '', open && t.rep && ['فوّت المرة دي', act('skip')], !soon && ['حذف', act('delTask'), 'danger']];
+}
+function closeCtx(back) { if (!ctx) return; const c = ctx; ctx = null; c.el.remove(); if (back) c.from?.focus?.({ preventScroll: true }); }
+const CTX_IDS = '[data-id^="t_"],[data-id^="h_"],[data-id^="g_"]';
+function openCtx(target, x, y) {
+  if (!target.closest?.('main') || target.closest('input,textarea,select')) return false;
+  const row = target.closest('.ring,.line,.item,.gr,.lead'), b = row && (row.matches(CTX_IDS) ? row : row.querySelector(CTX_IDS)), items = b && menuFor(b.dataset.id, b.dataset.p || '', !!row.querySelector('.tick.soon'))?.filter((i, n, a) => i || (i === '' && a.slice(n + 1).some(Boolean)));
+  if (!items) return false;
+  closeCtx();
+  const el = document.createElement('div'); el.id = 'ctx'; el.setAttribute('role', 'menu');
+  el.innerHTML = items.map((i, n) => typeof i === 'string' ? i ? `<small role="presentation">${i}</small>` : '<hr>' : `<button role="menuitem" tabindex="-1" data-a="ctx" data-n="${n}" class="${i[2] || ''}">${i[0]}</button>`).join('');
+  document.body.append(el); ctx = { el, items, from: document.activeElement === document.body ? b : document.activeElement };
+  const r = el.getBoundingClientRect(), fit = (v, size, max) => Math.max(8, Math.min(v, max - size - 8));
+  el.style.left = fit(x - r.width, r.width, document.documentElement.clientWidth) + 'px'; el.style.top = fit(y, r.height, innerHeight) + 'px';
+  el.querySelector('button').focus({ preventScroll: true });
+  return true;
+}
+document.addEventListener('contextmenu', e => {
+  if (e.target.closest?.('#ctx')) return e.preventDefault();
+  if (e.shiftKey) return; // Shift مع الكليك اليمين بيفتح قايمة المتصفح
+  const r = e.target.getBoundingClientRect?.(), key = e.clientX <= 0 && e.clientY <= 0;
+  if (openCtx(e.target, key ? r.right : e.clientX, key ? r.bottom : e.clientY)) { e.preventDefault(); clearTimeout(hold); }
+});
+document.addEventListener('pointerdown', e => { if (ctx && !ctx.el.contains(e.target)) closeCtx(); }, true);
+document.addEventListener('keydown', e => {
+  if (!ctx) return;
+  const bs = [...ctx.el.querySelectorAll('button')], i = bs.indexOf(document.activeElement), to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: -1 }[e.key];
+  if (to !== undefined) { e.preventDefault(); bs.at(to % bs.length).focus(); }
+  else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); closeCtx(true); }
+});
+addEventListener('scroll', e => { if (ctx && !ctx.el.contains(e.target)) closeCtx(); }, true);
+addEventListener('resize', () => closeCtx());
+// الآيفون مبيبعتش contextmenu، فالضغطة المطوّلة بنحسبها إحنا. والضغطة اللي فتحت القايمة متتحسبش كليك
+let hold, held = false, hx, hy;
+document.addEventListener('touchstart', e => {
+  clearTimeout(hold); held = false; if (e.touches.length > 1) return;
+  const { target, clientX, clientY } = e.touches[0]; hx = clientX; hy = clientY;
+  if (!ctx) hold = setTimeout(() => { held = !!ctx || openCtx(target, clientX, clientY); }, 500);
+}, { passive: true });
+document.addEventListener('touchmove', e => { if (Math.hypot(e.touches[0].clientX - hx, e.touches[0].clientY - hy) > 10) clearTimeout(hold); }, { passive: true });
+document.addEventListener('touchend', e => { clearTimeout(hold); if (held) e.preventDefault(); held = false; }, { passive: false });
+document.addEventListener('touchcancel', () => clearTimeout(hold));
+
 const pushDraw = () => { if (ui.tab === 'home') home(); if ($('pushSet')) $('pushSet').innerHTML = pushSettings(); else if (dlg.open) repNote(); };
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (b) A[b.dataset.a]?.(b);
