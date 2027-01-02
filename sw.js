@@ -1,5 +1,5 @@
 // النت الأول عشان التحديثات توصل فوراً، والنسخة المحفوظة لما النت يقطع.
-const CACHE = 'khotwa-12';
+const CACHE = 'khotwa-13';
 const FILES = ['./', 'app.css', 'app.js', 'logic.js', 'look.js', 'store.js', 'notify.js', 'config.js', 'manifest.webmanifest', 'icon-192.png'];
 const FONT = 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap';
 // الخط بيتحفظ من أول زيارة. لو فشل، التطبيق يكمل بخط الجهاز.

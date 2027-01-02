@@ -76,7 +76,7 @@ function save(changes, msg) {
 const saveItem = (x, msg) => save([[x.id, strip(x)]], msg);
 
 // ---------- حالة الشاشة ----------
-const ui = { tab: 'home', day: null, area: '', scope: 'day', date: null, rs: 'week', rd: null, view: 'all', open: new Set(), label: '', fp: '', proj: null, pv: 'wbs', zoom: '', note: null, tv: localStorage.getItem('khotwa.tv') || 'area' };
+const ui = { tab: 'home', day: null, area: '', scope: 'day', date: null, rs: 'week', rd: null, view: 'all', open: new Set(), label: '', fp: '', proj: null, pv: 'wbs', zoom: '', note: null };
 const TABS = ['home', 'routine', 'tasks', 'notes', 'plan', 'reports'];
 const segs = (name, map, cur) => `<div class="seg">${Object.entries(map).map(([k, v]) => `<button data-a="${name}" data-id="${k}" aria-pressed="${k === cur}">${v}</button>`).join('')}</div>`;
 const stepper = (a, label) => `<div class="step"><button class="icon" data-a="${a}" data-id="-1" aria-label="السابق">${I.prev}</button><button data-a="${a}" data-id="0">${label}</button><button class="icon" data-a="${a}" data-id="1" aria-label="التالي">${I.next}</button></div>`;
@@ -204,8 +204,8 @@ const planLabel = p => !p ? '' : p.s === 'day' ? p.n > 1 ? `${dmy(p.d)} إلى $
 const CAN_DRAG = matchMedia('(hover:hover)').matches; // على اللمس، الضغطة المطوّلة بتفتح القايمة بدل السحب
 function taskCard(t, inArea) {
   const late = L.isLate({ done: t.status === 'done', plan: t.plan }, today());
-  return `<div class="item ${t.status === 'done' ? 'done' : ''}" ${CAN_DRAG && t.status === 'open' && (inArea || !t.rep) ? `draggable="true" data-drag="${t.id}"` : ''}><div class="line">${t.status === 'cancel' ? '' : tick('task', t.id, t.status === 'done', `خلصت: ${t.name}`)}
-    <button class="name" data-a="editTask" data-id="${t.id}"><b>${esc(t.name)}</b><span class="tags">${t.prio === 1 ? '<span class="p1">مهمة جداً</span>' : ''}${chips(t)}${inArea ? '' : `<span>${esc(t.area)}</span>`}${projTag(t)}${notesOf(t).length ? '<span>معاها ملاحظة</span>' : ''}${t.min ? `<span>${mins(t.min)}</span>` : ''}${t.days > 1 ? `<span>${daysN(t.days)}</span>` : ''}${repTags(t)}${t.plan ? `<span class="${late ? 'hot' : ''}">${planLabel(t.plan)}${late ? ' (متأخرة)' : ''}</span>` : ''}</span></button>
+  return `<div class="item ${t.status === 'done' ? 'done' : ''}" ${CAN_DRAG && t.status === 'open' && inArea ? `draggable="true" data-drag="${t.id}"` : ''}><div class="line">${t.status === 'cancel' ? '' : tick('task', t.id, t.status === 'done', `خلصت: ${t.name}`)}
+    <button class="name" data-a="editTask" data-id="${t.id}"><b>${esc(t.name)}</b><span class="tags">${t.prio === 1 ? '<span class="p1">مهمة جداً</span>' : ''}${inArea && t.bucket === 'later' ? '<span>بعدين</span>' : ''}${chips(t)}${inArea ? '' : `<span>${esc(t.area)}</span>`}${projTag(t)}${notesOf(t).length ? '<span>معاها ملاحظة</span>' : ''}${t.min ? `<span>${mins(t.min)}</span>` : ''}${t.days > 1 ? `<span>${daysN(t.days)}</span>` : ''}${repTags(t)}${t.plan ? `<span class="${late ? 'hot' : ''}">${planLabel(t.plan)}${late ? ' (متأخرة)' : ''}</span>` : ''}</span></button>
     ${t.status === 'open' && t.rep ? t.plan.d <= today() ? `<button data-a="skip" data-id="${t.id}">فوّت المرة دي</button>` : '' : t.status === 'open' ? `<button data-a="move" data-id="${t.id}">${t.bucket === 'now' ? 'لبعدين' : 'لدلوقتي'}</button>` : t.status === 'cancel' ? `<button data-a="reopen" data-id="${t.id}">رجّعها</button>` : ''}</div>
     ${subBox(t)}</div>`;
 }
@@ -247,17 +247,14 @@ function board() {
   $('fproj').innerHTML = `<option value="">كل المشاريع</option>${projects.map(g => `<option value="${g.id}" ${g.id === ui.fp ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}`;
   const T = today(), opened = new Set([...$('board').querySelectorAll('details[open]')].map(x => x.dataset.k)), fold = (k, title, list, inArea) => list.length ? `<details data-k="${esc(k)}" ${opened.has(k) ? 'open' : ''}><summary>${title} (${list.length})</summary><div class="list">${list.map(t => taskCard(t, inArea)).join('')}</div></details>` : '';
   const split = all => [all.filter(t => !L.isFar(t, T)), all.filter(t => L.isFar(t, T)).sort((a, c) => a.plan.d.localeCompare(c.plan.d))], FAR = 'معادها بعد أسبوعين أو أكتر';
-  const lane = (b, title, sub) => { const [x, far] = split(open.filter(t => t.bucket === b)); return `<div class="lane" data-lane="${b}"><div class="row"><h2>${title} <span class="dim">${x.length || ''}</span></h2></div><p class="dim sec">${sub}</p><div class="list">${x.map(t => taskCard(t)).join('') || '<p class="item dim">القائمة فاضية.</p>'}</div>${fold('far' + b, FAR, far)}</div>`; };
-  // كل قسم لوحده: «دلوقتي» الأول وبعدها «بعدين»، وخانة إضافة جوه القسم نفسه
+  // كل قسم بعنوانه وتحته مهامه: «دلوقتي» الأول وبعدها «بعدين»، وفي الآخر خانة إضافة للقسم نفسه
   const filtered = q || ui.label || ui.fp;
   const areaBox = a => {
     const all = open.filter(t => t.area === a); if (!all.length && filtered) return '';
-    const [x, far] = split(all), now = x.filter(t => t.bucket === 'now'), later = x.filter(t => t.bucket !== 'now');
-    return `<section class="lane abox" data-area="${esc(a)}"><div class="row"><h2>${esc(a)} <span class="dim">${all.length || ''}</span></h2></div>${addLine(`area:${esc(a)}`, `مهمة جديدة في ${esc(a)}`)}
-      ${now.length ? `<h3 class="bk">دلوقتي</h3><div class="list">${now.map(t => taskCard(t, true)).join('')}</div>` : ''}${later.length ? `<h3 class="bk">بعدين</h3><div class="list">${later.map(t => taskCard(t, true)).join('')}</div>` : ''}${fold('far:' + a, FAR, far, true)}</section>`;
+    const [x, far] = split(all), list = [...x.filter(t => t.bucket === 'now'), ...x.filter(t => t.bucket !== 'now')];
+    return `<section class="abox" data-area="${esc(a)}"><h2>${esc(a)}<small>${all.length ? tasksN(all.length) : 'مفيش مهام'}</small></h2>${list.length ? `<div class="list">${list.map(t => taskCard(t, true)).join('')}</div>` : ''}${fold('far:' + a, FAR, far, true)}${addLine(`area:${esc(a)}`, `مهمة جديدة في ${esc(a)}`)}</section>`;
   };
-  $('board').innerHTML = `<div class="row gtools sec">${segs('tview', { area: 'بالأقسام', lane: 'دلوقتي وبعدين' }, ui.tv)}</div>
-    ${ui.tv === 'area' ? `<div class="aboxes ${ui.area ? 'one' : ''}">${(ui.area ? [ui.area] : areas).map(areaBox).join('') || '<p class="dim">مفيش مهام بالفلتر ده.</p>'}</div>` : `<div class="cols even">${lane('now', 'دلوقتي', 'اللي هتشتغل عليه الفترة دي وبيدخل الخطة')}${lane('later', 'بعدين', 'عايز تعملها بس لسه مش عارف إمتى')}</div>`}
+  $('board').innerHTML = `${(ui.area ? [ui.area] : areas).map(areaBox).join('') || '<p class="dim">مفيش مهام بالفلتر ده.</p>'}
     <div style="margin-top:28px">${fold('closed', 'خلصت أو اتلغت', closed.slice(0, 100))}</div>`;
 }
 // ---------- أقسام المهام ----------
@@ -291,13 +288,13 @@ $('quick').onsubmit = e => {
   $('quickName').value = ''; addTasks([v]);
 };
 const newTask = name => ({ name, area: ui.tab === 'tasks' && ui.area || cfg.areas[0] || 'عام', bucket: 'later', prio: 2, min: 0, days: 0, plan: null, parts: [], hist: [], notes: '', labels: ui.tab === 'tasks' && ui.label ? [ui.label] : [], proj: ui.tab === 'tasks' && ui.fp || null, sec: null, status: 'open', at: Date.now() });
-const addTasks = (names, area) => save(names.map((n, i) => [uid('t'), { ...newTask(n), ...(area ? { area } : {}), at: Date.now() + i }]), names.length === 1 ? `اتضافت في «${area || (ui.tab === 'tasks' && ui.tv === 'area' ? newTask('').area : 'بعدين')}»` : `اتضافت ${tasksN(names.length)} في «بعدين»`);
+const addTasks = (names, area) => save(names.map((n, i) => [uid('t'), { ...newTask(n), ...(area ? { area } : {}), at: Date.now() + i }]), names.length === 1 ? `اتضافت في «${area || (ui.tab === 'tasks' ? newTask('').area : 'بعدين')}»` : `اتضافت ${tasksN(names.length)} في «بعدين»`);
 
 let dragId;
 document.addEventListener('dragstart', e => { dragId = e.target.closest?.('[data-drag]')?.dataset.drag; if (dragId) e.dataTransfer.setData('text/plain', dragId); });
-const laneAt = e => dragId && e.target.closest?.('[data-lane],[data-area]');
+const laneAt = e => dragId && e.target.closest?.('[data-area]');
 document.addEventListener('dragover', e => { const l = laneAt(e); document.querySelectorAll('.over').forEach(x => x !== l && x.classList.remove('over')); if (l) { e.preventDefault(); l.classList.add('over'); } });
-document.addEventListener('drop', e => { const l = laneAt(e), t = l && task(dragId); if (!t) return; e.preventDefault(); const a = l.dataset.area; if (a === undefined) { if (t.bucket !== l.dataset.lane) moveTask(t); } else if (a !== t.area) saveItem({ ...t, area: a }, `اتنقلت لـ«${a}»`); });
+document.addEventListener('drop', e => { const l = laneAt(e), t = l && task(dragId); if (!t) return; e.preventDefault(); const a = l.dataset.area; if (a !== t.area) saveItem({ ...t, area: a }, `اتنقلت لـ«${a}»`); });
 document.addEventListener('dragend', () => { dragId = null; document.querySelectorAll('.over').forEach(x => x.classList.remove('over')); });
 
 const missed = (x, plan) => plan && L.planEnd(plan) < today() ? [...(x.hist || []), L.planEnd(plan)] : x.hist || [];
@@ -931,7 +928,6 @@ const A = {
   startHabit: b => saveItem(L.setLater(habit(b.dataset.id), false, today()), 'بدأت من النهارده'),
   stopHabit: b => { const h = habit(b.dataset.id), y = L.addDays(today(), -1); dlg.close(); if (L.isLater(h) && !L.habitLogs(h, logs).length) return save([[h.id, null]], 'العادة اتحذفت'); saveItem({ ...h, end: y < h.start ? h.start : y }, 'العادة اتوقفت، وتاريخها محفوظ في التقارير'); },
   area: b => { ui.area = b.dataset.id; render(); }, label: b => { ui.label = ui.label === b.dataset.id ? '' : b.dataset.id; render(); },
-  tview: b => { ui.tv = b.dataset.id; try { localStorage.setItem('khotwa.tv', ui.tv); } catch {} render(); },
   newArea, editAreas: areasForm, delArea: b => b.closest('.arow').remove(), addArea: () => { $('arows').insertAdjacentHTML('beforeend', areaRow('')); $('arows').lastElementChild.querySelector('input').focus(); },
   upArea: b => { const x = b.closest('.arow'); x.previousElementSibling?.before(x); b.focus(); },
   note: b => go('notes', b.dataset.id), newNote: () => startNote(), noteOf: b => leaveForm(() => go('notes', b.dataset.id)), noteFor: b => leaveForm(() => startNote([b.dataset.id])),
