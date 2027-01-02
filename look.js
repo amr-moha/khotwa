@@ -1,8 +1,10 @@
 // المظهر: شريط الاقتباسات وخلفيات الشاشات
 export const LOOK = {
-  on: true, sec: 12, anim: 'mix', font: 'IBM Plex Sans Arabic', size: 18, weight: 500, color: '#3a1405', bg: '#ffb08a', head: '#0b4a4f', screens: {},
+  on: true, sec: 12, anim: 'mix', font: 'IBM Plex Sans Arabic', size: 18, weight: 500, color: '#14224f', bg: '#ffc83d', head: '#14224f', screens: {},
   list: ['رحلة الألف ميل تبدأ بخطوة. (مثل)', '«أحب الأعمال إلى الله أدومها وإن قل» (حديث شريف، متفق عليه)', 'قليل دائم خير من كثير منقطع.', '﴿وَأَن لَّيْسَ لِلْإِنسَانِ إِلَّا مَا سَعَىٰ﴾ (النجم: 39)', 'من جدّ وجد، ومن زرع حصد. (مثل)', 'لا تؤجل عمل اليوم إلى الغد. (مثل)'],
 };
+// اللي محفوظ عنده الألوان الافتراضية القديمة ياخد الجديدة، واللي اختار ألوانه بنفسه تفضل زي ما هي
+export const modern = l => ({ ...l, ...(l.bg === '#ffb08a' && l.color === '#3a1405' ? { bg: LOOK.bg, color: LOOK.color } : {}), ...(l.head === '#0b4a4f' ? { head: LOOK.head } : {}) });
 export const FONTS = { 'IBM Plex Sans Arabic': '400;500;600;700', Cairo: '400;500;600;700', Tajawal: '400;500;700', 'El Messiri': '400;500;600;700', 'Reem Kufi': '400;500;600;700', Amiri: '400;700', 'Aref Ruqaa': '400;700', Lalezar: '400' };
 export const FONT_NAMES = { 'IBM Plex Sans Arabic': 'بليكس (خط التطبيق)', Cairo: 'القاهرة', Tajawal: 'تجوال', 'El Messiri': 'المسيري', 'Reem Kufi': 'ريم كوفي', Amiri: 'أميري (نسخ)', 'Aref Ruqaa': 'عارف رقعة', Lalezar: 'لاله زار (عريض)' };
 export const ANIMS = { mix: 'منوّعة', fade: 'ظهور هادي', up: 'من تحت لفوق', side: 'من الجنب', zoom: 'تكبير', blur: 'من الضباب', words: 'كلمة كلمة', none: 'من غير حركة' };
@@ -15,13 +17,13 @@ export const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) 
 const mix = (a, b, t) => hex(rgb(a).map((v, i) => v + (rgb(b)[i] - v) * t));
 export const isHex = s => /^#[0-9a-f]{6}$/i.test(s);
 // ألوان الكلام ثابتة لكل وضع، فبنقرّب الخلفية من الأبيض أو الأسود لحد ما كل كلام عليها يتقري.
-const TEXT = { light: ['#142022', '#566769', '#00797f', '#c2410c'], dark: ['#e8efef', '#9db0b1', '#2fa3a8', '#ff9068'] };
+const TEXT = { light: ['#131a30', '#535e7a', '#2449d8', '#c42d1c'], dark: ['#e9edf8', '#a0abc6', '#86a0ff', '#ff8f7d'] };
 export function readable(bg) {
-  const mode = contrast(bg, '#ffffff') > contrast(bg, '#142022') ? 'dark' : 'light', ok = c => TEXT[mode].every(t => contrast(c, t) >= 4.5);
+  const mode = contrast(bg, '#ffffff') > contrast(bg, '#131a30') ? 'dark' : 'light', ok = c => TEXT[mode].every(t => contrast(c, t) >= 4.5);
   for (let i = 0; i <= 20; i++) { const c = mix(bg, mode === 'light' ? '#ffffff' : '#000000', i / 20); if (ok(c)) return { mode, bg: c }; }
-  return { mode, bg: mode === 'light' ? '#ffffff' : '#0f1a1b' };
+  return { mode, bg: mode === 'light' ? '#ffffff' : '#0e1424' };
 }
-const headSafe = c => { for (let i = 0; i <= 20; i++) { const x = mix(c, '#000000', i / 20); if (contrast(x, '#ffffff') >= 6) return x; } return '#0b4a4f'; };
+const headSafe = c => { for (let i = 0; i <= 20; i++) { const x = mix(c, '#000000', i / 20); if (contrast(x, '#ffffff') >= 6) return x; } return '#14224f'; };
 
 export function applyScreen(look, img, tab) {
   const r = document.documentElement, c = look.screens[tab], s = isHex(c) ? readable(c) : null;
@@ -50,7 +52,8 @@ const O = { opacity: 0 }, FRAMES = {
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 export function styleBar(el, look) {
   loadFont(look.font);
-  Object.assign(el.style, { fontFamily: `"${FONTS[look.font] ? look.font : LOOK.font}","IBM Plex Sans Arabic",Tahoma,sans-serif`, fontSize: `${Math.min(36, Math.max(14, look.size))}px`, fontWeight: look.weight, color: isHex(look.color) ? look.color : LOOK.color, background: isHex(look.bg) ? look.bg : LOOK.bg });
+  Object.assign(el.style, { fontFamily: `"${FONTS[look.font] ? look.font : LOOK.font}","IBM Plex Sans Arabic",Tahoma,sans-serif`, fontSize: `${Math.min(36, Math.max(14, look.size))}px`, fontWeight: look.weight, color: isHex(look.color) ? look.color : LOOK.color, background: '' });
+  el.style.setProperty('--qb', isHex(look.bg) ? look.bg : LOOK.bg);
 }
 export function animate(el, kind, turn = 0) {
   const kinds = [...Object.keys(FRAMES), 'words'];

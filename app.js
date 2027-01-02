@@ -36,7 +36,7 @@ function index() {
   for (const [id, d] of S.all()) {
     if (!d) continue;
     if (id === 'settings') cfg = { ...DEFAULTS, ...d };
-    else if (id === 'look') look = { ...K.LOOK, ...d };
+    else if (id === 'look') look = K.modern({ ...K.LOOK, ...d });
     else if (id === 'bgimage') img = d.src;
     else if (id.startsWith('l_')) logs.set(id, d);
     else if (id.startsWith('h_')) habits.push({ ...d, id });
@@ -55,7 +55,7 @@ const notesOf = t => notes.filter(n => (n.tasks || []).includes(t.id));
 const allAreas = () => [...new Set([...cfg.areas, ...tasks.filter(t => t.status === 'open').map(t => t.area)])];
 const inProj = id => tasks.filter(t => t.proj === id && !t.from);
 const labelsOf = t => labels.filter(l => (t.labels || []).includes(l.id));
-const chip = l => `<span class="lb" style="--c:${/^#[0-9a-f]{6}$/i.test(l.color) ? l.color : '#00797f'}">${esc(l.name)}</span>`;
+const chip = l => `<span class="lb" style="--c:${/^#[0-9a-f]{6}$/i.test(l.color) ? l.color : '#2449d8'}">${esc(l.name)}</span>`;
 const chips = t => labelsOf(t).map(chip).join('');
 const projTag = t => { const g = project(t.proj), c = g?.secs.find(x => x.id === t.sec); return g ? `<span>${esc(g.name)}${c ? `، ${esc(c.name)}` : ''}</span>` : ''; };
 const withDays = (plan, days) => plan?.s === 'day' ? { s: 'day', d: plan.d, ...(days > 1 ? { n: days } : {}) } : plan;
@@ -95,11 +95,22 @@ function render() {
   ({ home, routine, tasks: board, notes: notesView, plan, reports })[ui.tab]();
   if (key && !focus.isConnected) [...document.querySelectorAll(`[data-a="${key[0]}"]`)].find(b => b.dataset.id === key[1] && b.dataset.p === key[2] && b.dataset.n === key[3])?.focus({ preventScroll: true });
   for (const [id, v, on] of typed) { const i = document.querySelector(`main [data-new="${CSS.escape(id)}"]`); if (i) { i.value = v; if (on) i.focus({ preventScroll: true }); } }
+  pinTop();
   const st = S.status();
   $('sync').textContent = { local: navigator.onLine ? 'على الجهاز ده بس' : 'أوفلاين، محفوظ على الجهاز', out: 'سجّل دخول', ok: 'متزامن', saving: 'بيحفظ', error: S.problem() === 'expired' ? 'سجّل دخول تاني' : 'أوفلاين، محفوظ على الجهاز', full: 'مساحة المتصفح مليانة' }[st];
   $('sync').classList.toggle('warn', !['ok', 'saving'].includes(st));
 }
 S.onChange(() => { render(); N.push([...cfg.brief.on ? L.briefs(tasks, habits, cfg.brief.t, new Date()) : [], ...L.reminders(tasks, new Date(), notes)]); });
+
+// الاقتباس وعنوان الصفحة وهم ثابتين فوق مع النزول
+function pinTop() {
+  const h = $('band').querySelector('h1'), qh = $('quote').offsetHeight, on = scrollY > 4 && (h || $('band')).getBoundingClientRect().bottom <= qh + 4;
+  document.documentElement.style.setProperty('--qh', qh + 'px');
+  document.body.classList.toggle('scrolled', scrollY > 4); document.body.classList.toggle('stuck', on); $('mini').tabIndex = on ? 0 : -1;
+  $('mini').firstElementChild.firstElementChild.textContent = [$('nav').querySelector('[aria-current]')?.textContent.trim(), { routine: 1, plan: 1, reports: 1 }[ui.tab] ? h?.textContent : ui.tab === 'notes' && ui.note && $('nTitle').value.trim()].filter(Boolean).join(': ');
+}
+addEventListener('scroll', pinTop, { passive: true }); addEventListener('resize', pinTop);
+$('mini').onclick = () => scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 
 // ---------- يومي ----------
 // السما بتتغير مع الوقت، والشمس مكانها على القوس هو مكانك في اليوم (من 5 الصبح لنص الليل، من اليمين للشمال)
@@ -577,7 +588,7 @@ function reports() {
   const habitList = live.map(h => {
     const a = L.adherence([h], logs, P.start, P.end, T), f = L.forecast(h, logs, T), sum = L.habitLogs(h, logs).filter(l => l.d >= P.start && l.d <= P.end).reduce((x, l) => x + l.v, 0), st = L.streak(h, logs, T);
     return `<div class="item"><div class="line"><button class="name" data-a="editHabit" data-id="${h.id}"><b>${esc(h.name)}</b><span class="tags">${sum ? `<span>${h.measure === 'check' ? daysN(sum) : `${num(sum)} ${esc(unitOf(h))}`}</span>` : a.pct ? '' : '<span>لسه مفيش تسجيل</span>'}${(h.subs || []).length ? `<span>${subsN(h.subs.length)}</span>` : ''}${st > 1 ? `<span>${daysN(st)} ورا بعض</span>` : ''}${(h.parts || []).length ? `<span>الخطة الطويلة ${pct(f.pct)}</span>` : ''}${f.late ? '<span class="hot">متأخرة عن المستهدف</span>' : ''}</span></button><b>${pct(a.pct)}</b></div>${a.pct === null ? '' : `<div class="prog">${meter(a.pct)}</div>`}
-      ${s === 'week' || s === 'month' ? `<div class="cells" aria-hidden="true">${buckets.map(b => { const fr = L.dayFrac(h, b.start, logs); return `<i class="${!L.isDue(h, b.start) || b.start > T ? 'off' : ''}" title="${esc(b.long)}: ${pct(fr)}" ${fr ? `style="background:color-mix(in oklab,var(--teal) ${Math.round(30 + fr * 70)}%,var(--track))"` : ''}></i>`; }).join('')}</div>` : ''}</div>`;
+      ${s === 'week' || s === 'month' ? `<div class="cells" aria-hidden="true">${buckets.map(b => { const fr = L.dayFrac(h, b.start, logs); return `<i class="${!L.isDue(h, b.start) || b.start > T ? 'off' : ''}" title="${esc(b.long)}: ${pct(fr)}" ${fr ? `style="background:color-mix(in oklab,var(--pri) ${Math.round(30 + fr * 70)}%,var(--track))"` : ''}></i>`; }).join('')}</div>` : ''}</div>`;
   }).join('');
   const areas = L.areaMinutes(tasks, P.start, P.end), top = Math.max(...areas.map(a => a.min), 1);
   const reps = tasks.filter(t => t.rep).map(t => ({ t, x: L.repStats(t, tasks, P.start, P.end, T) })).filter(({ t, x }) => x.planned || t.status === 'open');
