@@ -186,7 +186,7 @@ fieldset .rep[hidden],[hidden]{display:none!important}
 @media(prefers-reduced-motion:no-preference){.halo{animation:glow 5s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes glow{50%{transform:scale(1.35);opacity:.12}}}
 
 /* أقسام المهام */
-.abox{margin-bottom:34px}.abox>h2{display:flex;align-items:baseline;gap:12px;padding:10px 14px;border-radius:10px;background:var(--track);font-size:21px}.abox>h2 small{font-weight:400;color:var(--ink)}.abox .list{border-top:0}.abox.over{outline:2px dashed var(--teal);outline-offset:6px;border-radius:10px}.abox .addsub{padding-top:10px}
+.abox{margin-bottom:34px}.abox>h2{display:flex;align-items:baseline;gap:12px;padding:10px 14px;border-radius:10px;background:var(--track);font-size:21px}.abox>h2 small{font-weight:400;color:var(--ink)}.abox .list{border-top:0}.chips .over{outline:2px dashed var(--teal);outline-offset:2px}.abox.over{outline:2px dashed var(--teal);outline-offset:6px;border-radius:10px}.abox .addsub{padding-top:10px}
 .arow{display:grid;grid-template-columns:1fr 44px 44px;gap:8px;padding-bottom:8px}
 
 /* الملاحظات */

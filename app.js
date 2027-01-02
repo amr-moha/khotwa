@@ -241,7 +241,7 @@ function board() {
   const open = tasks.filter(t => t.status === 'open' && show(t)), closed = tasks.filter(t => t.status !== 'open' && show(t) && !(t.from && t.doneAt < L.addDays(today(), -6))).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''));
   const n = tasks.filter(t => t.status === 'open').length, nowN = tasks.filter(t => t.status === 'open' && t.bucket === 'now').length;
   $('band').innerHTML = `<h1>المهام</h1><small>${n ? `${tasksN(n)} مفتوحة${nowN ? `، منها ${nowN} لدلوقتي` : ''}` : 'اكتب كل اللي في دماغك، والترتيب بعدين'}</small>`;
-  $('areas').innerHTML = ['', ...areas].map(a => `<button data-a="area" data-id="${esc(a)}" aria-pressed="${a === ui.area}">${esc(a || 'الكل')}</button>`).join('') + '<button class="text" data-a="newArea">قسم جديد</button><button class="text" data-a="editAreas">تعديل الأقسام</button>';
+  $('areas').innerHTML = ['', ...areas].map(a => `<button data-a="area" data-id="${esc(a)}" ${a ? `data-area="${esc(a)}"` : ''} aria-pressed="${a === ui.area}">${esc(a || 'الكل')}</button>`).join('') + '<button class="text" data-a="newArea">قسم جديد</button><button class="text" data-a="editAreas">تعديل الأقسام</button>';
   $('labels').innerHTML = labels.map(l => `<button data-a="label" data-id="${l.id}" aria-pressed="${l.id === ui.label}"><i style="background:${esc(l.color)}"></i>${esc(l.name)}</button>`).join('') + `<button class="text" data-a="editLabels">${labels.length ? 'تعديل الـ labels' : 'أضف labels'}</button>`;
   $('fproj').hidden = !projects.length;
   $('fproj').innerHTML = `<option value="">كل المشاريع</option>${projects.map(g => `<option value="${g.id}" ${g.id === ui.fp ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}`;
@@ -250,11 +250,11 @@ function board() {
   // كل قسم بعنوانه وتحته مهامه: «دلوقتي» الأول وبعدها «بعدين»، وفي الآخر خانة إضافة للقسم نفسه
   const filtered = q || ui.label || ui.fp;
   const areaBox = a => {
-    const all = open.filter(t => t.area === a); if (!all.length && filtered) return '';
+    const all = open.filter(t => t.area === a); if (!all.length && (filtered || !ui.area)) return ''; // القسم الفاضي يظهر لما تختاره من فوق بس
     const [x, far] = split(all), list = [...x.filter(t => t.bucket === 'now'), ...x.filter(t => t.bucket !== 'now')];
     return `<section class="abox" data-area="${esc(a)}"><h2>${esc(a)}<small>${all.length ? tasksN(all.length) : 'مفيش مهام'}</small></h2>${list.length ? `<div class="list">${list.map(t => taskCard(t, true)).join('')}</div>` : ''}${fold('far:' + a, FAR, far, true)}${addLine(`area:${esc(a)}`, `مهمة جديدة في ${esc(a)}`)}</section>`;
   };
-  $('board').innerHTML = `${(ui.area ? [ui.area] : areas).map(areaBox).join('') || '<p class="dim">مفيش مهام بالفلتر ده.</p>'}
+  $('board').innerHTML = `${(ui.area ? [ui.area] : areas).map(areaBox).join('') || `<p class="dim">${filtered ? 'مفيش مهام بالفلتر ده.' : 'مفيش مهام مفتوحة. اكتب مهمة فوق، أو اختار قسم وضيف فيه.'}</p>`}
     <div style="margin-top:28px">${fold('closed', 'خلصت أو اتلغت', closed.slice(0, 100))}</div>`;
 }
 // ---------- أقسام المهام ----------
@@ -264,7 +264,7 @@ function newArea() {
   openDlg('قسم جديد', '<label>اسم القسم<input name="name" required placeholder="مثلاً: طلبات البيت"></label>', f => {
     const name = f.name.value.trim(); if (!name) return false;
     if (allAreas().includes(name)) { toast('القسم ده موجود بالفعل'); return false; }
-    ui.area = ''; saveAreas([...allAreas(), name], [], `قسم «${name}» اتعمل`);
+    const list = [...allAreas(), name]; ui.area = name; saveAreas(list, [], `قسم «${name}» اتعمل. ضيف أول مهمة فيه`);
   }, { ok: 'أضف' });
 }
 const areaRow = a => `<div class="arow" data-old="${esc(a)}"><input class="l-name" value="${esc(a)}" aria-label="اسم القسم" placeholder="اسم القسم"><button type="button" class="icon" data-a="upArea" aria-label="طلّع القسم لفوق"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button><button type="button" class="icon" data-a="delArea" aria-label="حذف القسم">${I.x}</button></div>`;
