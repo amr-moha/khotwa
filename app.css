@@ -37,7 +37,7 @@ input[type=color]{padding:4px;cursor:pointer}input[type=range]{padding:0;accent-
 .logo{font-size:22px;margin-inline-end:auto}
 .top button{background:none;border-color:transparent;color:#fff}.top button:hover{background:#ffffff1f}
 .sync{font-size:14px;padding-inline:10px}.sync::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#8fe0c4;margin-inline-end:7px}.sync.warn::before{background:#ff9068}
-#nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:repeat(5,1fr);gap:5px;background:var(--deep);padding:8px 10px calc(6px + env(safe-area-inset-bottom));border-top:1px solid #ffffff26}
+#nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:repeat(6,1fr);gap:4px;background:var(--deep);padding:8px 10px calc(6px + env(safe-area-inset-bottom));border-top:1px solid #ffffff26}
 #nav button{display:grid;justify-items:center;gap:2px;font-size:13px;font-weight:500;padding:5px 2px}
 #nav button,.top .bar>button{background:#ffffff1c;border-color:#ffffff59}#nav button:hover,.top .bar>button:hover{background:#ffffff38;border-color:#fff}
 #nav [aria-current],#nav [aria-current]:hover{background:#fff;border-color:#fff;color:var(--deep);font-weight:600}
@@ -180,7 +180,20 @@ fieldset .rep[hidden],[hidden]{display:none!important}
 .rings{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.ring{display:flex;align-items:center;gap:10px;text-align:start;padding:9px 12px}.ring span{overflow-wrap:anywhere;line-height:1.35}.ring small{display:block}
 .ring i{width:28px;height:28px;flex:none;border-radius:50%;background:radial-gradient(var(--field) 54%,#0000 57%),conic-gradient(var(--teal) var(--f),var(--track) 0)}.ring[aria-pressed=true]{border-color:var(--teal);font-weight:600}.ring[aria-pressed=true] i{background:var(--teal)}
 .bell-row{display:flex;align-items:center;gap:12px;padding-top:14px;border-top:1px solid var(--line)}.bell-row>span{flex:1}.bell-row small{display:block}
-@media(max-width:819px){#nav button{font-size:12.5px}}
+@media(max-width:819px){#nav{padding-inline:6px}#nav button{font-size:12px;padding-inline:0}}
 @media(min-width:820px){.hero{grid-template-columns:1fr 400px;align-items:end;justify-items:start;text-align:start;gap:40px}.hero .hi{padding-bottom:18px}.hero .hi p:last-child{margin-inline:0;font-size:18px}.lead{padding:28px 32px}.home #band{padding-block:18px 104px}.lead{margin-top:-100px}}
 @media(max-width:1000px) and (min-width:820px){#nav button{padding-inline:9px}.logo{margin-inline-end:8px}}
 @media(prefers-reduced-motion:no-preference){.halo{animation:glow 5s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes glow{50%{transform:scale(1.35);opacity:.12}}}
+
+/* أقسام المهام */
+.abox{margin-bottom:30px;min-height:0}.bk{font-size:14px;color:var(--dim);margin:12px 0 6px}.arow{display:grid;grid-template-columns:1fr 44px 44px;gap:8px;padding-bottom:8px}
+@media(min-width:820px){.aboxes{columns:2;column-gap:48px}.aboxes.one{columns:auto}.abox{break-inside:avoid}}
+
+/* الملاحظات */
+.ntools{display:flex;gap:10px;margin-bottom:20px}.ntools button{flex:none}.ntools input{flex:1;max-width:340px}
+.notes{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}.notes .empty{grid-column:1/-1}
+.note{display:flex;flex-direction:column;gap:6px;text-align:start;padding:14px 16px;border-radius:14px;overflow-wrap:anywhere}.note b{font-weight:600;font-size:17px;line-height:1.45}.note .body{white-space:pre-line;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}.note .tags{margin-top:auto}
+.npage{max-width:760px;margin-inline:auto}#nTitle{font-size:26px;font-weight:600;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:4px 0 10px}
+#nText{display:block;border:0;border-radius:0;background:none;padding:16px 0;min-height:42dvh;field-sizing:content;resize:none;font-size:17px;line-height:1.85}#nTitle:focus,#nText:focus{outline:none}#nTitle:focus{border-color:var(--teal)}
+#noteSide{display:grid;gap:14px;border-top:1px solid var(--line);padding-top:16px}#noteSide .row{margin-top:6px}
+.tks{display:grid;max-height:46dvh;overflow:auto}.tks label{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 2px;border-bottom:1px solid var(--line);font-weight:400;cursor:pointer}.tks input{width:20px;height:20px;accent-color:var(--teal);flex:none}

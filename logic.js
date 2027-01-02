@@ -260,10 +260,26 @@ export function repStats(t, tasks, from, to, today) {
   const part = miss.filter(inside).reduce((a, d) => a + (t.mp?.[d] || 0), over ? taskPct(t) : 0);
   return { done, missed, planned: done + missed, rate: done + missed ? (done + part) / (done + missed) : null, streak: all.filter(d => !miss.length || d > miss.at(-1)).length };
 }
+// ---------- الملاحظات ----------
+export const noteName = n => n.title.trim() || n.text.trim().split('\n')[0].slice(0, 80) || 'ملاحظة من غير عنوان';
+// rem: {d: اليوم, t: 'HH:MM', u: null أو day|week|month|year للتكرار}
+const noteRep = r => ({ u: r.u, n: 1, a: r.d });
+export function noteTimes(n, now, far, max = 30) {
+  if (!n.rem) return [];
+  const [h, m] = n.rem.t.split(':').map(Number), ds = n.rem.u ? occs(noteRep(n.rem), addDays(iso(now), -1), far, max) : [n.rem.d];
+  return ds.map(d => { const x = toDate(d); x.setHours(h, m); return x; }).filter(x => x > now);
+}
+export const noteNext = (n, now) => noteTimes(n, now, '9999', 2)[0] || null;
+export const noteDue = (n, d) => !!n.rem && (n.rem.u ? nextOcc(noteRep(n.rem), addDays(d, -1)) : n.rem.d) === d;
+
 // ---------- التذكير ----------
 // rem: {t: 'HH:MM', b: قبلها بكام يوم}
-export function reminders(tasks, now) {
+export function reminders(tasks, now, notes = []) {
   const out = new Map(), far = addDays(iso(now), 60);
+  for (const n of notes) for (const at of noteTimes(n, now, far)) {
+    const name = noteName(n), body = n.title.trim() ? n.text.trim() : n.text.trim().split('\n').slice(1).join(' ').trim();
+    out.set(n.id + +at, { task: n.id, at: at.toISOString(), title: name.slice(0, 200), body: body.replace(/\s+/g, ' ').slice(0, 140) || 'تذكير بالملاحظة' });
+  }
   for (const t of tasks) {
     if (!t.rem || !t.plan || t.status !== 'open') continue;
     for (const d of [t.plan.d, ...(t.rep ? occs(t.rep, t.rep.cur, far, 30) : [])]) {

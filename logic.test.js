@@ -149,6 +149,17 @@ test('المهام الفرعية بتدخل نسبة التنفيذ حتى لو
   assert.ok(t.parts.every(p => !p.done)); near(L.taskStats([t], '2026-12-28', '2026-12-28', '2026-12-29').rate, .5);
   near(L.repStats(t, [t], '2026-12-28', '2026-12-28', '2026-12-29').rate, .5);
 });
+test('تذكير الملاحظة: مرة واحدة أو متكرر، واللي فات مبيتبعتش', () => {
+  const now = new Date(2026, 11, 29, 10, 0), N = rem => ({ id: 'n_1', title: '', text: 'أول سطر\nباقي الكلام', rem });
+  assert.equal(L.noteName(N()), 'أول سطر'); assert.equal(L.noteName({ title: ' ', text: '' }), 'ملاحظة من غير عنوان');
+  const one = L.reminders([], now, [N({ d: '2026-12-29', t: '11:00', u: null })]);
+  assert.equal(one.length, 1); assert.deepEqual([one[0].task, one[0].title, one[0].body, +new Date(one[0].at)], ['n_1', 'أول سطر', 'باقي الكلام', +new Date(2026, 11, 29, 11, 0)]);
+  assert.equal(L.reminders([], now, [N({ d: '2026-12-29', t: '09:00', u: null })]).length, 0);
+  assert.equal(L.noteNext(N({ d: '2026-12-01', t: '09:00', u: 'day' }), now).getDate(), 30);
+  assert.equal(L.noteNext(N({ d: '2026-12-22', t: '11:00', u: 'week' }), now).getDate(), 29);
+  assert.ok(L.noteDue(N({ d: '2026-11-29', t: '09:00', u: 'month' }), '2026-12-29')); assert.ok(!L.noteDue(N({ d: '2026-12-28', t: '09:00', u: null }), '2026-12-29'));
+  assert.equal(L.reminders([], now).length, 0); assert.ok(L.noteNext(N({ d: '2027-05-05', t: '09:00', u: 'year' }), now));
+});
 test('عادة في «بعدين» مش مطلوبة ولا بتأثر على اللي فات، وبتبدأ من يوم ما تتفعل', () => {
   const T = '2026-12-29', Y = '2026-12-28', idea = L.setLater(H({ start: '2026-12-20' }), true, '2026-12-20');
   assert.ok(L.isLater(idea)); assert.ok(!L.isDue(idea, T)); assert.ok(!L.liveIn(idea, '2026-12-01', '2026-12-31'));

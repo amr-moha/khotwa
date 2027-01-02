@@ -29,10 +29,10 @@ const I = {
 };
 
 // ---------- البيانات ----------
-let habits = [], tasks = [], projects = [], labels = [], logs = new Map(), cfg = {}, look = K.LOOK, img = '';
+let habits = [], tasks = [], projects = [], labels = [], notes = [], logs = new Map(), cfg = {}, look = K.LOOK, img = '';
 const DEFAULTS = { cap: 180, ws: 6, brief: { on: true, t: '07:30' }, areas: ['شغل', 'مذاكرة', 'كورسات', 'مهارات', 'أمور شخصية'] };
 function index() {
-  habits = []; tasks = []; projects = []; labels = []; logs = new Map(); cfg = DEFAULTS; look = K.LOOK; img = '';
+  habits = []; tasks = []; projects = []; labels = []; notes = []; logs = new Map(); cfg = DEFAULTS; look = K.LOOK; img = '';
   for (const [id, d] of S.all()) {
     if (!d) continue;
     if (id === 'settings') cfg = { ...DEFAULTS, ...d };
@@ -42,12 +42,17 @@ function index() {
     else if (id.startsWith('h_')) habits.push({ ...d, id });
     else if (id.startsWith('t_')) tasks.push(L.roll({ ...d, id }, today()));
     else if (id.startsWith('g_')) projects.push({ ...d, id });
+    else if (id.startsWith('n_')) notes.push({ ...d, id });
     else if (id.startsWith('b_')) labels.push({ ...d, id });
   }
   for (const x of [habits, projects, labels]) x.sort((a, b) => a.at - b.at);
+  notes.sort((a, b) => !!b.pin - !!a.pin || b.up - a.up);
   tasks.sort((a, b) => a.prio - b.prio || a.at - b.at);
 }
-const habit = id => habits.find(h => h.id === id), task = id => tasks.find(t => t.id === id), project = id => projects.find(g => g.id === id);
+const habit = id => habits.find(h => h.id === id), task = id => tasks.find(t => t.id === id), project = id => projects.find(g => g.id === id), note = id => notes.find(n => n.id === id);
+const notesOf = t => notes.filter(n => (n.tasks || []).includes(t.id));
+// الأقسام المتسجلة، ومعاها أي قسم لسه فيه مهام مفتوحة
+const allAreas = () => [...new Set([...cfg.areas, ...tasks.filter(t => t.status === 'open').map(t => t.area)])];
 const inProj = id => tasks.filter(t => t.proj === id && !t.from);
 const labelsOf = t => labels.filter(l => (t.labels || []).includes(l.id));
 const chip = l => `<span class="lb" style="--c:${/^#[0-9a-f]{6}$/i.test(l.color) ? l.color : '#00797f'}">${esc(l.name)}</span>`;
@@ -71,8 +76,8 @@ function save(changes, msg) {
 const saveItem = (x, msg) => save([[x.id, strip(x)]], msg);
 
 // ---------- حالة الشاشة ----------
-const ui = { tab: 'home', day: null, area: '', scope: 'day', date: null, rs: 'week', rd: null, view: 'all', open: new Set(), label: '', fp: '', proj: null, pv: 'wbs', zoom: '' };
-const TABS = ['home', 'routine', 'tasks', 'plan', 'reports'];
+const ui = { tab: 'home', day: null, area: '', scope: 'day', date: null, rs: 'week', rd: null, view: 'all', open: new Set(), label: '', fp: '', proj: null, pv: 'wbs', zoom: '', note: null, tv: localStorage.getItem('khotwa.tv') || 'area' };
+const TABS = ['home', 'routine', 'tasks', 'notes', 'plan', 'reports'];
 const segs = (name, map, cur) => `<div class="seg">${Object.entries(map).map(([k, v]) => `<button data-a="${name}" data-id="${k}" aria-pressed="${k === cur}">${v}</button>`).join('')}</div>`;
 const stepper = (a, label) => `<div class="step"><button class="icon" data-a="${a}" data-id="-1" aria-label="السابق">${I.prev}</button><button data-a="${a}" data-id="0">${label}</button><button class="icon" data-a="${a}" data-id="1" aria-label="التالي">${I.next}</button></div>`;
 const meter = p => `<div class="meter"><span style="width:${Math.round(p * 100)}%"></span></div>`;
@@ -87,14 +92,14 @@ function render() {
   for (const t of TABS) $('s-' + t).hidden = t !== ui.tab;
   for (const b of $('nav').children) b.dataset.id === ui.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   document.body.classList.toggle('home', ui.tab === 'home');
-  ({ home, routine, tasks: board, plan, reports })[ui.tab]();
+  ({ home, routine, tasks: board, notes: notesView, plan, reports })[ui.tab]();
   if (key && !focus.isConnected) [...document.querySelectorAll(`[data-a="${key[0]}"]`)].find(b => b.dataset.id === key[1] && b.dataset.p === key[2] && b.dataset.n === key[3])?.focus({ preventScroll: true });
-  for (const [id, v, on] of typed) { const i = document.querySelector(`main [data-new="${id}"]`); if (i) { i.value = v; if (on) i.focus({ preventScroll: true }); } }
+  for (const [id, v, on] of typed) { const i = document.querySelector(`main [data-new="${CSS.escape(id)}"]`); if (i) { i.value = v; if (on) i.focus({ preventScroll: true }); } }
   const st = S.status();
   $('sync').textContent = { local: navigator.onLine ? 'على الجهاز ده بس' : 'أوفلاين، محفوظ على الجهاز', out: 'سجّل دخول', ok: 'متزامن', saving: 'بيحفظ', error: S.problem() === 'expired' ? 'سجّل دخول تاني' : 'أوفلاين، محفوظ على الجهاز', full: 'مساحة المتصفح مليانة' }[st];
   $('sync').classList.toggle('warn', !['ok', 'saving'].includes(st));
 }
-S.onChange(() => { render(); N.push([...cfg.brief.on ? L.briefs(tasks, habits, cfg.brief.t, new Date()) : [], ...L.reminders(tasks, new Date())]); });
+S.onChange(() => { render(); N.push([...cfg.brief.on ? L.briefs(tasks, habits, cfg.brief.t, new Date()) : [], ...L.reminders(tasks, new Date(), notes)]); });
 
 // ---------- يومي ----------
 // السما بتتغير مع الوقت، والشمس مكانها على القوس هو مكانك في اليوم (من 5 الصبح لنص الليل، من اليمين للشمال)
@@ -113,6 +118,7 @@ function home() {
   const line = !b.list.length ? b.late.length ? 'مفيش مهام متحددة للنهارده، بس في متأخرات محتاجة قرارك.' : 'يومك لسه فاضي. اختار أهم حاجة وابدأ بيها.' : !open.length ? 'خلصت كل مهام النهارده. تسلم إيدك.' : need ? `محتاج حوالي ${hm(need)} من ${mins(cfg.cap)} متاحة ليك${need > cfg.cap ? '. اليوم زحمة، أجّل حاجة' : ''}.` : 'ركز على واحدة واحدة، والباقي ييجي وراها.';
   $('band').innerHTML = `<div class="hero"><div class="hi"><h1>${h >= 5 && h < 12 ? 'صباح الخير' : 'مساء الخير'}</h1><p class="when">${DAYS[now.getDay()]} ${dmy(T)}</p><p>${line}</p></div>
     <div class="dome">${arc(now, b.list)}<div class="left">${b.list.length ? open.length ? `<b>${open.length}</b><span>${done ? `باقي من ${b.list.length}` : open.length > 2 && open.length < 11 ? 'مهام النهارده' : 'مهمة النهارده'}</span>` : `<b>${done}</b><span>خلصوا كلهم</span>` : '<span>يوم مفتوح</span>'}</div></div></div>`;
+  const noteT = notes.filter(n => L.noteDue(n, T)).sort((a, c) => a.rem.t.localeCompare(c.rem.t));
   const first = open[0], rest = b.list.filter(e => e !== first), tm = L.addDays(T, 1), nx = L.dayBrief(tasks, habits, tm).list.filter(e => !e.done);
   const tags = e => `<span class="tags">${e.p ? `<span>من: ${esc(e.t.name)}</span>` : ''}${e.t.prio === 1 ? '<span class="p1">مهمة جداً</span>' : ''}${chips(e.t)}<span>${esc(e.t.area)}</span>${projTag(e.t)}${e.min ? `<span>${mins(e.min)}</span>` : ''}${e.p ? '' : repTags(e.t)}</span>`;
   const lead = first ? `<h2>ابدأ بدي</h2><button class="name" data-a="editTask" data-id="${first.t.id}"><b>${esc(first.p ? first.p.name : first.t.name)}</b>${tags(first)}</button>${first.p ? '' : subBox(first.t)}<div class="row"><button class="main" data-a="${first.p ? 'tpart' : 'task'}" data-id="${first.t.id}" data-p="${first.p?.id || ''}">خلصتها</button><button data-a="when" ${enAttrs(first)}>المعاد</button></div>`
@@ -124,6 +130,7 @@ function home() {
     ${rest.length ? `<h2 class="sec">${first ? 'وبعدها' : 'اللي خلص النهارده'}</h2><div class="list block">${rest.map(entryRow).join('')}</div>` : ''}
     </div><div>
     ${hab ? `<div class="block"><h2 class="sec">روتين النهارده</h2><div class="rings">${hab}</div></div>` : ''}
+    ${noteT.length ? `<div class="block"><h2 class="sec">ملاحظات النهارده</h2><div class="list">${noteT.map(n => `<div class="item"><button class="name" data-a="note" data-id="${n.id}"><b>${esc(L.noteName(n))}</b><span class="tags"><span>تذكير ${clock(n.rem.t)}</span></span></button></div>`).join('')}</div></div>` : ''}
     <div class="block"><h2 class="sec">بكرة</h2><p class="dim">${nx.length ? `${tasksN(nx.length)}: ${nx.slice(0, 3).map(e => esc(e.p ? e.p.name : e.t.name)).join('، ')}${nx.length > 3 ? ' وغيرهم' : ''}` : 'لسه مفيش حاجة متخططة.'}</p></div>
     <div class="bell-row"><span>${cfg.brief.on ? `ملخص الصبح الساعة ${clock(cfg.brief.t)}` : 'ملخص الصبح مقفول'}${cfg.brief.on && N.state() !== 'on' ? '<small class="hot">الإشعارات مش مفعّلة على الجهاز ده</small>' : ''}</span><button data-a="brief">${cfg.brief.on && N.state() !== 'on' ? 'فعّلها' : 'تعديل'}</button></div>
     </div></div>`;
@@ -195,10 +202,10 @@ function skip(t) { const n = L.skipRep(t, today()); saveItem(n, n.status === 'op
 // ---------- المهام ----------
 const planLabel = p => !p ? '' : p.s === 'day' ? p.n > 1 ? `${dmy(p.d)} إلى ${dmy(L.planEnd(p))}` : fd(p.d) : p.s === 'week' ? `أسبوع ${dmy(p.d)}` : p.s === 'month' ? fmt(p.d, { month: 'long', year: 'numeric' }) : `سنة ${p.d.slice(0, 4)}`;
 const CAN_DRAG = matchMedia('(hover:hover)').matches; // على اللمس، الضغطة المطوّلة بتفتح القايمة بدل السحب
-function taskCard(t) {
+function taskCard(t, inArea) {
   const late = L.isLate({ done: t.status === 'done', plan: t.plan }, today());
-  return `<div class="item ${t.status === 'done' ? 'done' : ''}" ${CAN_DRAG && t.status === 'open' && !t.rep ? `draggable="true" data-drag="${t.id}"` : ''}><div class="line">${t.status === 'cancel' ? '' : tick('task', t.id, t.status === 'done', `خلصت: ${t.name}`)}
-    <button class="name" data-a="editTask" data-id="${t.id}"><b>${esc(t.name)}</b><span class="tags">${t.prio === 1 ? '<span class="p1">مهمة جداً</span>' : ''}${chips(t)}<span>${esc(t.area)}</span>${projTag(t)}${t.min ? `<span>${mins(t.min)}</span>` : ''}${t.days > 1 ? `<span>${daysN(t.days)}</span>` : ''}${repTags(t)}${t.plan ? `<span class="${late ? 'hot' : ''}">${planLabel(t.plan)}${late ? ' (متأخرة)' : ''}</span>` : ''}</span></button>
+  return `<div class="item ${t.status === 'done' ? 'done' : ''}" ${CAN_DRAG && t.status === 'open' && (inArea || !t.rep) ? `draggable="true" data-drag="${t.id}"` : ''}><div class="line">${t.status === 'cancel' ? '' : tick('task', t.id, t.status === 'done', `خلصت: ${t.name}`)}
+    <button class="name" data-a="editTask" data-id="${t.id}"><b>${esc(t.name)}</b><span class="tags">${t.prio === 1 ? '<span class="p1">مهمة جداً</span>' : ''}${chips(t)}${inArea ? '' : `<span>${esc(t.area)}</span>`}${projTag(t)}${notesOf(t).length ? '<span>معاها ملاحظة</span>' : ''}${t.min ? `<span>${mins(t.min)}</span>` : ''}${t.days > 1 ? `<span>${daysN(t.days)}</span>` : ''}${repTags(t)}${t.plan ? `<span class="${late ? 'hot' : ''}">${planLabel(t.plan)}${late ? ' (متأخرة)' : ''}</span>` : ''}</span></button>
     ${t.status === 'open' && t.rep ? t.plan.d <= today() ? `<button data-a="skip" data-id="${t.id}">فوّت المرة دي</button>` : '' : t.status === 'open' ? `<button data-a="move" data-id="${t.id}">${t.bucket === 'now' ? 'لبعدين' : 'لدلوقتي'}</button>` : t.status === 'cancel' ? `<button data-a="reopen" data-id="${t.id}">رجّعها</button>` : ''}</div>
     ${subBox(t)}</div>`;
 }
@@ -214,10 +221,11 @@ document.addEventListener('submit', e => {
   const i = e.target.matches('.addsub') && e.target.querySelector('input'); if (!i) return;
   e.preventDefault(); const name = i.value.trim(), id = i.dataset.new, x = { id: uid('p'), name }; if (!name) return i.focus();
   i.value = '';
-  if (id === 'later') saveItem(L.setLater({ ...newHabit(), id: uid('h'), name, target: 1, goal: null, subs: [] }, true, today()), 'اتضافت في «بعدين»');
+  if (id.startsWith('area:')) addTasks([name], id.slice(5));
+  else if (id === 'later') saveItem(L.setLater({ ...newHabit(), id: uid('h'), name, target: 1, goal: null, subs: [] }, true, today()), 'اتضافت في «بعدين»');
   else if (id.startsWith('h_')) { const h = habit(id); saveHabit({ ...h, subs: [...h.subs, x] }, h); }
   else saveItem({ ...task(id), parts: [...task(id).parts, x] });
-  document.querySelector(`main [data-new="${id}"]`)?.focus({ preventScroll: true });
+  document.querySelector(`main [data-new="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
 });
 // لو قائمة المهام الفرعية اتغيرت، نسبة النهارده تتحسب على القائمة الجديدة
 function saveHabit(h, old, msg) {
@@ -227,36 +235,69 @@ function saveHabit(h, old, msg) {
 function board() {
   if (!labels.some(l => l.id === ui.label)) ui.label = '';
   if (!project(ui.fp)) ui.fp = '';
+  const areas = allAreas(); if (!areas.includes(ui.area)) ui.area = '';
   const q = $('find').value.trim().toLowerCase();
   const show = t => (!ui.area || t.area === ui.area) && (!ui.label || (t.labels || []).includes(ui.label)) && (!ui.fp || t.proj === ui.fp) && (!q || [t.name, t.notes, project(t.proj)?.name, ...labelsOf(t).map(l => l.name), ...(t.parts || []).map(p => p.name)].join(' ').toLowerCase().includes(q));
   const open = tasks.filter(t => t.status === 'open' && show(t)), closed = tasks.filter(t => t.status !== 'open' && show(t) && !(t.from && t.doneAt < L.addDays(today(), -6))).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''));
   const n = tasks.filter(t => t.status === 'open').length, nowN = tasks.filter(t => t.status === 'open' && t.bucket === 'now').length;
   $('band').innerHTML = `<h1>المهام</h1><small>${n ? `${tasksN(n)} مفتوحة${nowN ? `، منها ${nowN} لدلوقتي` : ''}` : 'اكتب كل اللي في دماغك، والترتيب بعدين'}</small>`;
-  const areas = [...new Set([...cfg.areas, ...tasks.map(t => t.area)])];
-  $('areas').innerHTML = ['', ...areas].map(a => `<button data-a="area" data-id="${esc(a)}" aria-pressed="${a === ui.area}">${esc(a || 'الكل')}</button>`).join('');
+  $('areas').innerHTML = ['', ...areas].map(a => `<button data-a="area" data-id="${esc(a)}" aria-pressed="${a === ui.area}">${esc(a || 'الكل')}</button>`).join('') + '<button class="text" data-a="newArea">قسم جديد</button><button class="text" data-a="editAreas">تعديل الأقسام</button>';
   $('labels').innerHTML = labels.map(l => `<button data-a="label" data-id="${l.id}" aria-pressed="${l.id === ui.label}"><i style="background:${esc(l.color)}"></i>${esc(l.name)}</button>`).join('') + `<button class="text" data-a="editLabels">${labels.length ? 'تعديل الـ labels' : 'أضف labels'}</button>`;
   $('fproj').hidden = !projects.length;
   $('fproj').innerHTML = `<option value="">كل المشاريع</option>${projects.map(g => `<option value="${g.id}" ${g.id === ui.fp ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}`;
-  const farOpen = $('farBox')?.open, T = today();
-  const lane = (b, title, sub) => { const all = open.filter(t => t.bucket === b), x = all.filter(t => !L.isFar(t, T)), far = all.filter(t => L.isFar(t, T)).sort((a, c) => a.plan.d.localeCompare(c.plan.d)); return `<div class="lane" data-lane="${b}"><div class="row"><h2>${title} <span class="dim">${x.length || ''}</span></h2></div><p class="dim sec">${sub}</p><div class="list">${x.map(taskCard).join('') || '<p class="item dim">القائمة فاضية.</p>'}</div>${far.length ? `<details id="farBox" ${farOpen ? 'open' : ''}><summary>معادها بعد أسبوعين أو أكتر (${far.length})</summary><div class="list">${far.map(taskCard).join('')}</div></details>` : ''}</div>`; };
-  const wasOpen = $('closedBox')?.open;
-  $('board').innerHTML = `<div class="cols even">${lane('now', 'دلوقتي', 'اللي هتشتغل عليه الفترة دي وبيدخل الخطة')}${lane('later', 'بعدين', 'عايز تعملها بس لسه مش عارف إمتى')}</div>
-    ${closed.length ? `<details id="closedBox" style="margin-top:28px" ${wasOpen ? 'open' : ''}><summary>خلصت أو اتلغت (${closed.length})</summary><div class="list">${closed.slice(0, 100).map(taskCard).join('')}</div></details>` : ''}`;
+  const T = today(), opened = new Set([...$('board').querySelectorAll('details[open]')].map(x => x.dataset.k)), fold = (k, title, list, inArea) => list.length ? `<details data-k="${esc(k)}" ${opened.has(k) ? 'open' : ''}><summary>${title} (${list.length})</summary><div class="list">${list.map(t => taskCard(t, inArea)).join('')}</div></details>` : '';
+  const split = all => [all.filter(t => !L.isFar(t, T)), all.filter(t => L.isFar(t, T)).sort((a, c) => a.plan.d.localeCompare(c.plan.d))], FAR = 'معادها بعد أسبوعين أو أكتر';
+  const lane = (b, title, sub) => { const [x, far] = split(open.filter(t => t.bucket === b)); return `<div class="lane" data-lane="${b}"><div class="row"><h2>${title} <span class="dim">${x.length || ''}</span></h2></div><p class="dim sec">${sub}</p><div class="list">${x.map(t => taskCard(t)).join('') || '<p class="item dim">القائمة فاضية.</p>'}</div>${fold('far' + b, FAR, far)}</div>`; };
+  // كل قسم لوحده: «دلوقتي» الأول وبعدها «بعدين»، وخانة إضافة جوه القسم نفسه
+  const filtered = q || ui.label || ui.fp;
+  const areaBox = a => {
+    const all = open.filter(t => t.area === a); if (!all.length && filtered) return '';
+    const [x, far] = split(all), now = x.filter(t => t.bucket === 'now'), later = x.filter(t => t.bucket !== 'now');
+    return `<section class="lane abox" data-area="${esc(a)}"><div class="row"><h2>${esc(a)} <span class="dim">${all.length || ''}</span></h2></div>${addLine(`area:${esc(a)}`, `مهمة جديدة في ${esc(a)}`)}
+      ${now.length ? `<h3 class="bk">دلوقتي</h3><div class="list">${now.map(t => taskCard(t, true)).join('')}</div>` : ''}${later.length ? `<h3 class="bk">بعدين</h3><div class="list">${later.map(t => taskCard(t, true)).join('')}</div>` : ''}${fold('far:' + a, FAR, far, true)}</section>`;
+  };
+  $('board').innerHTML = `<div class="row gtools sec">${segs('tview', { area: 'بالأقسام', lane: 'دلوقتي وبعدين' }, ui.tv)}</div>
+    ${ui.tv === 'area' ? `<div class="aboxes ${ui.area ? 'one' : ''}">${(ui.area ? [ui.area] : areas).map(areaBox).join('') || '<p class="dim">مفيش مهام بالفلتر ده.</p>'}</div>` : `<div class="cols even">${lane('now', 'دلوقتي', 'اللي هتشتغل عليه الفترة دي وبيدخل الخطة')}${lane('later', 'بعدين', 'عايز تعملها بس لسه مش عارف إمتى')}</div>`}
+    <div style="margin-top:28px">${fold('closed', 'خلصت أو اتلغت', closed.slice(0, 100))}</div>`;
 }
+// ---------- أقسام المهام ----------
+const areaOptions = cur => [...new Set([...allAreas(), cur].filter(Boolean))].map(a => `<option ${a === cur ? 'selected' : ''}>${esc(a)}</option>`).join('');
+const saveAreas = (areas, more = [], msg) => save([['settings', { ...S.all().get('settings'), areas }], ...more], msg);
+function newArea() {
+  openDlg('قسم جديد', '<label>اسم القسم<input name="name" required placeholder="مثلاً: طلبات البيت"></label>', f => {
+    const name = f.name.value.trim(); if (!name) return false;
+    if (allAreas().includes(name)) { toast('القسم ده موجود بالفعل'); return false; }
+    ui.area = ''; saveAreas([...allAreas(), name], [], `قسم «${name}» اتعمل`);
+  }, { ok: 'أضف' });
+}
+const areaRow = a => `<div class="arow" data-old="${esc(a)}"><input class="l-name" value="${esc(a)}" aria-label="اسم القسم" placeholder="اسم القسم"><button type="button" class="icon" data-a="upArea" aria-label="طلّع القسم لفوق"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button><button type="button" class="icon" data-a="delArea" aria-label="حذف القسم">${I.x}</button></div>`;
+function areasForm() {
+  const list = allAreas();
+  openDlg('أقسام المهام', `<div id="arows">${list.map(areaRow).join('')}</div><div class="row"><button type="button" data-a="addArea">قسم جديد</button></div><small>لو حذفت قسم فيه مهام مفتوحة، مهامه هتتنقل لقسم «عام».</small>`, () => {
+    const rows = [...$('arows').children].map(x => ({ old: x.dataset.old, name: x.querySelector('input').value.trim() })).filter(x => x.name);
+    if (!rows.length) { toast('سيب قسم واحد على الأقل'); return false; }
+    const to = (a, del) => rows.find(x => x.old && x.old === a)?.name ?? (del && list.includes(a) ? 'عام' : a);
+    // الخلصان بيتغير اسم قسمه بس، ولو القسم اتحذف بيفضل باسمه القديم في التقارير
+    const more = [...tasks, ...projects].map(x => [x, to(x.area, x.status === 'open' || x.id.startsWith('g_'))]).filter(([x, a]) => a !== x.area);
+    ui.area = to(ui.area);
+    saveAreas([...new Set([...rows.map(x => x.name), ...more.filter(([, a]) => a === 'عام').map(([, a]) => a)])], more.map(([x, area]) => [x.id, strip({ ...x, area })]), 'الأقسام اتحفظت');
+  });
+}
+const toArea = t => openDlg('نقل لقسم', `<label>القسم<select name="to">${areaOptions(t.area)}</select></label>`, f => { const a = f.to.value; saveItem({ ...task(t.id), area: a }, `اتنقلت لـ«${a}»`); }, { ok: 'انقل' });
 $('find').oninput = () => board();
 $('fproj').onchange = e => { ui.fp = e.target.value; board(); };
 $('quick').onsubmit = e => {
   e.preventDefault(); const v = $('quickName').value.trim(); if (!v) return;
   $('quickName').value = ''; addTasks([v]);
 };
-const newTask = name => ({ name, area: ui.area || cfg.areas[0] || 'عام', bucket: 'later', prio: 2, min: 0, days: 0, plan: null, parts: [], hist: [], notes: '', labels: ui.tab === 'tasks' && ui.label ? [ui.label] : [], proj: ui.tab === 'tasks' && ui.fp || null, sec: null, status: 'open', at: Date.now() });
-const addTasks = names => save(names.map((n, i) => [uid('t'), { ...newTask(n), at: Date.now() + i }]), names.length === 1 ? 'اتضافت في «بعدين»' : `اتضافت ${tasksN(names.length)} في «بعدين»`);
+const newTask = name => ({ name, area: ui.tab === 'tasks' && ui.area || cfg.areas[0] || 'عام', bucket: 'later', prio: 2, min: 0, days: 0, plan: null, parts: [], hist: [], notes: '', labels: ui.tab === 'tasks' && ui.label ? [ui.label] : [], proj: ui.tab === 'tasks' && ui.fp || null, sec: null, status: 'open', at: Date.now() });
+const addTasks = (names, area) => save(names.map((n, i) => [uid('t'), { ...newTask(n), ...(area ? { area } : {}), at: Date.now() + i }]), names.length === 1 ? `اتضافت في «${area || (ui.tab === 'tasks' && ui.tv === 'area' ? newTask('').area : 'بعدين')}»` : `اتضافت ${tasksN(names.length)} في «بعدين»`);
 
 let dragId;
 document.addEventListener('dragstart', e => { dragId = e.target.closest?.('[data-drag]')?.dataset.drag; if (dragId) e.dataTransfer.setData('text/plain', dragId); });
-const laneAt = e => dragId && e.target.closest?.('[data-lane]');
+const laneAt = e => dragId && e.target.closest?.('[data-lane],[data-area]');
 document.addEventListener('dragover', e => { const l = laneAt(e); document.querySelectorAll('.over').forEach(x => x !== l && x.classList.remove('over')); if (l) { e.preventDefault(); l.classList.add('over'); } });
-document.addEventListener('drop', e => { const l = laneAt(e), t = l && task(dragId); if (!t) return; e.preventDefault(); if (t.bucket !== l.dataset.lane) moveTask(t); });
+document.addEventListener('drop', e => { const l = laneAt(e), t = l && task(dragId); if (!t) return; e.preventDefault(); const a = l.dataset.area; if (a === undefined) { if (t.bucket !== l.dataset.lane) moveTask(t); } else if (a !== t.area) saveItem({ ...t, area: a }, `اتنقلت لـ«${a}»`); });
 document.addEventListener('dragend', () => { dragId = null; document.querySelectorAll('.over').forEach(x => x.classList.remove('over')); });
 
 const missed = (x, plan) => plan && L.planEnd(plan) < today() ? [...(x.hist || []), L.planEnd(plan)] : x.hist || [];
@@ -389,7 +430,7 @@ const secOptions = (g, cur, skip = [], none = 'من غير قسم') => `<option 
 function projForm(g) {
   const isNew = !g; g ||= { name: '', area: cfg.areas[0], end: null, secs: [], at: Date.now() };
   openDlg(isNew ? 'مشروع جديد' : 'تعديل المشروع', `<label>اسم المشروع<input name="name" required value="${esc(g.name)}"></label>
-    <div class="two"><label>المجال<select name="area">${[...new Set([...cfg.areas, g.area])].map(a => `<option ${a === g.area ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></label><label>المستهدف تخلصه (اختياري)${dateField('name="end"', g.end)}</label></div>
+    <div class="two"><label>قسم المهام<select name="area">${areaOptions(g.area)}</select></label><label>المستهدف تخلصه (اختياري)${dateField('name="end"', g.end)}</label></div>
     ${isNew ? '<label>الأقسام الرئيسية (كل قسم في سطر)<textarea name="secs" rows="5" placeholder="التجهيزات&#10;التنفيذ&#10;التسليم"></textarea></label><small>تقدر تزود أقسام، أو أقسام جوه أقسام، بعدين.</small>' : ''}`,
   f => {
     if (!f.name.value.trim()) return false;
@@ -446,6 +487,72 @@ function setPlan(t, pid, plan, msg) {
   saveItem({ ...t, hist: missed(t, t.plan), plan: withDays(plan, t.days), bucket: plan ? 'now' : 'later' }, msg);
 }
 
+// ---------- الملاحظات ----------
+// n_: {title, text, pin, at, up, rem: {d, t, u}, tasks: [ids]}. بتتحفظ لوحدها وانت بتكتب.
+const noteText = n => [n.title, n.text].map(x => x.trim()).filter(Boolean).join('\n');
+let ed = null, fresh = null, noteTimer; // ed: آخر نسخة من الملاحظة المفتوحة ظهرت في الخانات
+const openNote = () => note(ui.note) || (fresh?.id === ui.note ? fresh : null);
+function startNote(links = []) { const id = uid('n'); fresh = { id, title: '', text: '', pin: false, at: Date.now(), up: 0, rem: null, tasks: links }; go('notes', id); $('nTitle').focus(); }
+function keepNote(more) {
+  clearTimeout(noteTimer); if (!ed) return;
+  const old = note(ed.id) || (fresh?.id === ed.id ? fresh : null), title = $('nTitle').value, text = $('nText').value; if (!old) return;
+  if (!more && old.title === title && old.text === text) return;
+  ed = { id: old.id, title, text };
+  S.put([[old.id, strip({ ...old, title, text, ...more, up: Date.now() })]]);
+}
+const remText = r => `${r.u ? `${REP[r.u]}${r.u === 'day' ? '' : ` ${repText({ u: r.u, n: 1, a: r.d, w: [L.toDate(r.d).getDay()] }).replace(/^كل \S+ ?/, '')}`}` : fd(r.d)} ${clock(r.t)}`;
+const remTag = n => !n.rem ? '' : L.noteNext(n, new Date()) ? `<span class="rp">تذكير ${remText(n.rem)}</span>` : `<span>تذكير فات ${remText(n.rem)}</span>`;
+function notesView() {
+  const n = openNote(); $('noteList').hidden = !!n; $('notePage').hidden = !n;
+  if (!n) {
+    ed = null;
+    const q = $('nFind').value.trim().toLowerCase(), list = notes.filter(x => !q || [noteText(x), ...(x.tasks || []).map(i => task(i)?.name)].join(' ').toLowerCase().includes(q));
+    $('band').innerHTML = `<h1>الملاحظات</h1><small>${notes.length ? count(notes.length, 'ملاحظة واحدة', 'ملاحظتين', 'ملاحظات', 'ملاحظة') : 'اكتب أي حاجة عايز ترجع لها بعدين'}</small>`;
+    $('nFind').hidden = !notes.length;
+    $('notes').innerHTML = list.map(x => { const body = x.title.trim() ? x.text.trim() : x.text.trim().split('\n').slice(1).join('\n').trim(), ts = (x.tasks || []).map(task).filter(Boolean); return `<button class="note" data-a="note" data-id="${x.id}"><b>${esc(L.noteName(x))}</b>${body ? `<span class="body">${esc(body.slice(0, 300))}</span>` : ''}<span class="tags">${x.pin ? '<span class="p1">مثبتة</span>' : ''}${remTag(x)}${ts.length ? `<span>مع مهمة: ${esc(ts[0].name)}${ts.length > 1 ? ` و${ts.length - 1} كمان` : ''}</span>` : ''}<span>اتعدلت ${fd(L.iso(new Date(x.up)))}</span></span></button>`; }).join('')
+      || `<div class="empty"><p>${q ? 'مفيش ملاحظة فيها الكلام ده.' : 'لسه مفيش ملاحظات. افتح صفحة جديدة واكتب فيها، وتقدر تحط لها تذكير أو تربطها بمهمة.'}</p></div>`;
+    return;
+  }
+  const first = ed?.id !== n.id;
+  // تعديل جاي من جهاز تاني يظهر، إلا لو في كلام بيتكتب هنا ولسه ماتحفظش
+  if (first || ($('nTitle').value === ed.title && $('nText').value === ed.text && (n.title !== ed.title || n.text !== ed.text))) { $('nTitle').value = n.title; $('nText').value = n.text; ed = { id: n.id, title: n.title, text: n.text }; growNote(); }
+  $('band').innerHTML = `<button class="back" data-a="tab" data-id="notes">${I.prev}كل الملاحظات</button><p><small>${n.up ? `بتتحفظ لوحدها. آخر تعديل ${fd(L.iso(new Date(n.up)))}` : 'بتتحفظ لوحدها وانت بتكتب'}</small></p>`;
+  const ts = (n.tasks || []).map(task).filter(Boolean);
+  $('noteSide').innerHTML = `<div class="line"><span class="name"><b>التذكير</b><span class="tags">${remTag(n) || '<span>مفيش تذكير</span>'}</span></span><button data-a="noteRem">${n.rem ? 'تعديل' : 'أضف تذكير'}</button></div>
+    <div class="line"><span class="name"><b>المهام المرتبطة</b>${ts.length ? '' : '<span class="tags"><span>مش مربوطة بمهمة</span></span>'}</span><button data-a="noteLink">اربط بمهمة</button></div>
+    ${ts.length ? `<div class="list">${ts.map(t => `<div class="item ${t.status === 'done' ? 'done' : ''}"><div class="line">${t.status === 'cancel' ? '' : tick('task', t.id, t.status === 'done', `خلصت: ${t.name}`)}<button class="name" data-a="editTask" data-id="${t.id}"><b>${esc(t.name)}</b><span class="tags"><span>${esc(t.area)}</span>${t.plan ? `<span>${planLabel(t.plan)}</span>` : ''}</span></button><button class="icon" data-a="noteUnlink" data-id="${t.id}" aria-label="فك الربط مع ${esc(t.name)}">${I.x}</button></div></div>`).join('')}</div>` : ''}
+    <div class="row"><button data-a="notePin" aria-pressed="${!!n.pin}">${n.pin ? 'شيل التثبيت' : 'ثبّتها فوق'}</button><button data-a="noteTask">اعملها مهمة</button><button data-a="noteCopy">نسخ النص</button><button class="danger" data-a="delNote">حذف</button></div>`;
+}
+// الخانة بتطول مع الكلام. المتصفحات الجديدة بتعملها من الـ CSS
+function growNote() { if (CSS.supports('field-sizing', 'content')) return; const t = $('nText'), y = scrollY; t.style.height = 'auto'; t.style.height = t.scrollHeight + 4 + 'px'; scrollTo(0, y); }
+for (const i of ['nTitle', 'nText']) $(i).addEventListener('input', () => { growNote(); clearTimeout(noteTimer); noteTimer = setTimeout(() => keepNote(), 800); });
+$('nTitle').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('nText').focus(); } });
+$('nFind').addEventListener('input', () => notesView());
+addEventListener('pagehide', () => keepNote()); document.addEventListener('visibilitychange', () => { if (document.hidden) keepNote(); });
+function noteRemForm() {
+  const r = openNote().rem, T = today();
+  openDlg('تذكير بالملاحظة', `<div class="two"><label>اليوم${dateField('name="d"', r?.d || T, true)}</label><label>الساعة<input name="t" type="time" required value="${r?.t || '09:00'}"></label></div>
+    <label>يتكرر؟<select name="u"><option value="">مرة واحدة</option>${opts({ day: 'كل يوم', week: 'كل أسبوع في نفس اليوم', month: 'كل شهر في نفس اليوم', year: 'كل سنة في نفس اليوم' }, r?.u)}</select></label><div id="pushSet">${pushBox()}</div>`,
+  f => {
+    const rem = { d: f.d.value, t: f.t.value, u: f.u.value || null }; if (!rem.d) return false;
+    if (!L.noteNext({ rem }, new Date())) { toast('المعاد ده فات. اختار وقت جاي'); return false; }
+    keepNote({ rem }); toast(`هنفكرك ${remText(rem)}`);
+  }, { extra: r ? '<button type="button" class="danger" data-a="noRem">شيل التذكير</button>' : '' });
+}
+function noteLinkForm() {
+  const on = openNote().tasks || [], list = tasks.filter(t => on.includes(t.id) || t.status === 'open').sort((a, b) => on.includes(b.id) - on.includes(a.id));
+  openDlg('اربط بمهمة', list.length ? `<input id="tkFind" type="search" placeholder="دوّر على مهمة" aria-label="دوّر على مهمة"><div class="tks">${list.map(t => `<label><input type="checkbox" name="tk" value="${t.id}" ${on.includes(t.id) ? 'checked' : ''}><span>${esc(t.name)} <small>${esc(t.area)}</small></span></label>`).join('')}</div>` : '<p class="dim">مفيش مهام مفتوحة. استخدم «اعملها مهمة» عشان تتحول لمهمة جديدة.</p>',
+    () => { keepNote({ tasks: [...dlg.querySelectorAll('[name=tk]:checked')].map(i => i.value) }); toast('الربط اتحفظ'); }, { ok: list.length ? 'حفظ' : '' });
+  if (list.length) $('tkFind').oninput = e => { const q = e.target.value.trim().toLowerCase(); for (const l of dlg.querySelectorAll('.tks label')) l.hidden = !l.textContent.toLowerCase().includes(q); };
+}
+function noteToTask(n) {
+  if (ed?.id === n.id) { keepNote(); n = openNote(); }
+  if (!noteText(n)) return toast('اكتب حاجة في الملاحظة الأول');
+  const id = uid('t');
+  S.put([[n.id, strip({ ...n, tasks: [...(n.tasks || []), id] })]]);
+  save([[id, newTask(L.noteName(n))]], 'بقت مهمة في «بعدين»، ومربوطة بالملاحظة');
+}
+
 // ---------- التقارير ----------
 function chart(title, sub, cols, table) {
   const max = Math.max(...cols.map(c => c.v || 0), 0), every = cols.length > 12 ? 5 : 1;
@@ -490,7 +597,7 @@ function reports() {
     ${K && lateNow.length ? `<div class="late"><div class="row"><h2>التأخيرات</h2><button data-a="goDay">خد قرار</button></div>${lateNow.map(e => `<div class="item">${esc(e.p ? `${e.p.name} (${e.t.name})` : e.t.name)} <small>متأخرة ${daysN(L.daysBetween(L.planEnd(e.plan), T))}</small></div>`).join('')}</div>` : ''}
     ${K && projects.length ? `<div class="block"><h2 class="sec">تقدم المشاريع دلوقتي</h2><div class="list">${projects.map(p => { const x = L.projStats(inProj(p.id), T); return `<div class="item"><button class="name" data-a="proj" data-id="${p.id}"><b>${esc(p.name)}</b></button><div class="prog">${meter(x.pct)}<b>${pct(x.pct)}</b></div>${versus(x)}</div>`; }).join('')}</div></div>` : ''}
     ${K && active.length ? `<div class="block"><h2 class="sec">تقدم المهام حسب مهامها الفرعية</h2><div class="list">${active.map(t => `<div class="item"><button class="name" data-a="editTask" data-id="${t.id}"><b>${esc(t.name)}</b></button><div class="prog">${meter(L.taskPct(t))}<b>${pct(L.taskPct(t))}</b></div></div>`).join('')}</div></div>` : ''}
-    ${K && areas.length ? `<div class="block"><h2>وقت المهام اللي خلصت</h2><p class="dim sec">بالوقت المتوقع لكل مهمة، حسب المجال</p>${areas.map(a => `<div style="margin-bottom:10px"><div class="line"><span class="name">${esc(a.area)}</span><small>${a.min ? mins(a.min) : tasksN(a.n) + ' من غير وقت'}</small></div>${meter(a.min / top)}</div>`).join('')}</div>` : ''}
+    ${K && areas.length ? `<div class="block"><h2>وقت المهام اللي خلصت</h2><p class="dim sec">بالوقت المتوقع لكل مهمة، حسب القسم</p>${areas.map(a => `<div style="margin-bottom:10px"><div class="line"><span class="name">${esc(a.area)}</span><small>${a.min ? mins(a.min) : tasksN(a.n) + ' من غير وقت'}</small></div>${meter(a.min / top)}</div>`).join('')}</div>` : ''}
     </div></div>`;
 }
 
@@ -636,15 +743,16 @@ function taskForm(t) {
   openDlg(isNew ? 'مهمة جديدة' : 'تعديل المهمة', `
     <label>المهمة<input name="name" required value="${esc(t.name)}"></label>
     ${partsEditor(t.parts || [], 'task')}
-    <div class="two"><label>المجال<select name="area">${[...new Set([...cfg.areas, t.area])].map(a => `<option ${a === t.area ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></label><label>محتاجة كام دقيقة؟<input name="min" type="number" min="0" step="any" value="${t.min || ''}"></label></div>
-    ${projects.length ? `<div class="two"><label>المشروع<select name="proj"><option value="">من غير مشروع</option>${projects.map(g => `<option value="${g.id}" ${g.id === t.proj ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label><label>القسم<select name="sec">${secOptions(project(t.proj), t.sec)}</select></label></div>` : ''}
+    <div class="two"><label>القسم<select name="area">${areaOptions(t.area)}</select></label><label>محتاجة كام دقيقة؟<input name="min" type="number" min="0" step="any" value="${t.min || ''}"></label></div>
+    ${projects.length ? `<div class="two"><label>المشروع<select name="proj"><option value="">من غير مشروع</option>${projects.map(g => `<option value="${g.id}" ${g.id === t.proj ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label><label>قسم المشروع<select name="sec">${secOptions(project(t.proj), t.sec)}</select></label></div>` : ''}
     <fieldset><legend>Labels</legend><div class="pick" id="lpick">${labels.map(l => labelPick(l, (t.labels || []).includes(l.id))).join('')}</div><div class="addl"><input id="lnew" placeholder="label جديد" aria-label="اسم label جديد"><button type="button" data-a="newLabel">أضف</button></div></fieldset>
     <fieldset><legend>الأولوية</legend>${radios('prio', PRIO, t.prio)}</fieldset>
     <fieldset id="bucketBox"><legend>القائمة</legend>${radios('bucket', { now: 'دلوقتي', later: 'بعدين' }, t.bucket)}</fieldset>
     <div class="two"><label id="psBox">المعاد<select name="ps"><option value="">من غير معاد</option>${opts(PS, t.plan?.s)}</select></label><label><span id="pdName">التاريخ</span>${dateField('name="pd"', t.plan?.d || today())}</label></div>
     <label>المدة بالأيام<input name="days" type="number" min="1" max="3650" step="1" value="${t.days || ''}"><small id="endNote"></small></label>
     ${t.from ? '' : repFields(t)}
-    <label>ملاحظات<textarea name="notes" rows="3">${esc(t.notes)}</textarea></label>`,
+    <label>تفاصيل المهمة<textarea name="notes" rows="3">${esc(t.notes)}</textarea></label>
+    ${isNew ? '' : `<fieldset><legend>الملاحظات المرتبطة</legend><div class="row">${notesOf(t).map(n => `<button type="button" data-a="noteOf" data-id="${n.id}">${esc(L.noteName(n))}</button>`).join('')}<button type="button" class="text" data-a="noteFor" data-id="${t.id}">ملاحظة جديدة للمهمة دي</button></div></fieldset>`}`,
   f => {
     if (!f.name.value.trim()) return false;
     let rep = readRep(f, t);
@@ -666,8 +774,12 @@ function taskForm(t) {
     if (rep && n.status === 'done') return saveAll(L.finishRep({ ...n, status: 'open' }, n.doneAt || today()), 'اتحفظت');
     saveItem(n, 'اتحفظت');
   }, { extra: isNew ? '' : `<button type="button" class="danger" data-a="delTask" data-id="${t.id}">حذف</button>` });
-  weightNote(); endNote(); repNote();
+  weightNote(); endNote(); repNote(); formWas = formNow();
 }
+// فتح ملاحظة من نموذج المهمة بيحفظ التعديلات الأول عشان متضيعش
+let formWas = '';
+const formNow = () => [...dlg.querySelector('form').elements].filter(i => !i.closest('.gen')).map(i => i.type === 'radio' || i.type === 'checkbox' ? i.checked : i.value).join('\n');
+function leaveForm(then) { if (formNow() !== formWas) dlg.querySelector('form').requestSubmit(); else dlg.close(); if (!dlg.open) then(); }
 // حقول التكرار والتذكير في نموذج المهمة
 function repFields(t) {
   const r = t.rep, order = [0, 1, 2, 3, 4, 5, 6].map(i => (i + cfg.ws) % 7);
@@ -729,13 +841,12 @@ function settingsForm() {
     : '<p class="dim">سجّل دخول عشان الموبايل والكمبيوتر يشوفوا نفس البيانات.</p><div class="row"><button type="button" class="main" data-a="login">دخول أو حساب جديد</button></div>';
   openDlg('الإعدادات', `<fieldset><legend>الحساب والمزامنة</legend>${acc}</fieldset>
     <div class="two"><label>ساعات المهام المتاحة في اليوم<input name="cap" type="number" min="0.5" max="16" step="any" value="${cfg.cap / 60}"></label><label>أول الأسبوع<select name="ws">${[6, 0, 1].map(i => `<option value="${i}" ${cfg.ws === i ? 'selected' : ''}>${DAYS[i]}</option>`).join('')}</select></label></div>
-    <label>المجالات (كل مجال في سطر)<textarea name="areas" rows="5">${esc(cfg.areas.join('\n'))}</textarea></label>
+    <div class="row"><button type="button" data-a="editAreas">أقسام المهام</button></div>
     <fieldset><legend>المظهر</legend><div class="row"><button type="button" data-a="quotes">الاقتباسات</button><button type="button" data-a="screens">خلفيات الشاشات</button></div></fieldset>
     <fieldset><legend>إشعارات التذكير</legend><div id="pushSet">${pushSettings()}</div><div class="row"><button type="button" data-a="brief">ملخص الصبح</button></div></fieldset>
     <fieldset><legend>نسخة احتياطية</legend><div class="row"><button type="button" data-a="export">تنزيل نسخة</button><button type="button" data-a="import">استرجاع نسخة</button></div><input id="file" type="file" accept="application/json,.json" hidden></fieldset>`,
   f => {
-    const areas = [...new Set(f.areas.value.split('\n').map(x => x.trim()).filter(Boolean))];
-    save([['settings', { ...S.all().get('settings'), cap: Math.round((+f.cap.value || 3) * 60), ws: +f.ws.value, areas: areas.length ? areas : DEFAULTS.areas }]], 'اتحفظت');
+    save([['settings', { ...S.all().get('settings'), cap: Math.round((+f.cap.value || 3) * 60), ws: +f.ws.value }]], 'اتحفظت');
   });
 }
 const opts = (map, cur) => Object.entries(map).map(([k, v]) => `<option value="${k}" ${String(cur) === k ? 'selected' : ''}>${v}</option>`).join('');
@@ -763,7 +874,7 @@ const COLORS = { '#ffffff': 'أبيض', '#f7f1e6': 'رملي', '#e9f3ee': 'نع�
 let draft, target = 'all';
 function screensForm() {
   draft = { screens: { ...look.screens }, head: look.head, img }; target = 'all';
-  openDlg('خلفيات الشاشات', `<fieldset><legend>أي شاشة؟</legend>${radios('scr', { all: 'كل الشاشات', routine: 'الروتين', tasks: 'المهام', plan: 'الخطة', reports: 'التقارير' }, 'all')}</fieldset>
+  openDlg('خلفيات الشاشات', `<fieldset><legend>أي شاشة؟</legend>${radios('scr', { all: 'كل الشاشات', routine: 'الروتين', tasks: 'المهام', notes: 'الملاحظات', plan: 'الخطة', reports: 'التقارير' }, 'all')}</fieldset>
     <fieldset><legend>لون الخلفية</legend><div class="sw" id="sw"></div></fieldset>
     <div class="two"><label>لون من اختيارك<input id="bgc" type="color"></label><label>لون الشريط العلوي<input id="hdc" type="color" value="${look.head}"></label></div>
     <fieldset><legend>صورة خلفية لكل الشاشات</legend><div class="row"><button type="button" data-a="pickImg">اختار صورة</button><button type="button" data-a="noImg" id="noImg">شيل الصورة</button></div><input id="imgf" type="file" accept="image/*" hidden></fieldset>
@@ -797,7 +908,8 @@ function setLog(h, v, s) {
   const d = ui.day || today(), id = L.logId(d, h.id);
   save([[id, L.dayLog(h, d, Math.max(0, Math.round(v * 100) / 100), s || L.subsDone(h, logs.get(id)))]]);
 }
-const go = tab => { ui.tab = tab; history.replaceState(null, '', '#' + tab); scrollTo(0, 0); render(); };
+const go = (tab, n = null) => { keepNote(); const o = ed && note(ed.id); if (o && !noteText(o) && !o.rem && !o.tasks?.length) S.put([[o.id, null]]); // صفحة اتفضّت خالص
+  ui.tab = tab; ui.note = n; history.replaceState(null, '', `#${tab}${n ? '/' + n : ''}`); scrollTo(0, 0); render(); };
 const A = {
   tab: b => { ui.day = ui.date = ui.rd = null; go(b.dataset.id); },
   brief: briefForm, settings: settingsForm,
@@ -819,6 +931,13 @@ const A = {
   startHabit: b => saveItem(L.setLater(habit(b.dataset.id), false, today()), 'بدأت من النهارده'),
   stopHabit: b => { const h = habit(b.dataset.id), y = L.addDays(today(), -1); dlg.close(); if (L.isLater(h) && !L.habitLogs(h, logs).length) return save([[h.id, null]], 'العادة اتحذفت'); saveItem({ ...h, end: y < h.start ? h.start : y }, 'العادة اتوقفت، وتاريخها محفوظ في التقارير'); },
   area: b => { ui.area = b.dataset.id; render(); }, label: b => { ui.label = ui.label === b.dataset.id ? '' : b.dataset.id; render(); },
+  tview: b => { ui.tv = b.dataset.id; try { localStorage.setItem('khotwa.tv', ui.tv); } catch {} render(); },
+  newArea, editAreas: areasForm, delArea: b => b.closest('.arow').remove(), addArea: () => { $('arows').insertAdjacentHTML('beforeend', areaRow('')); $('arows').lastElementChild.querySelector('input').focus(); },
+  upArea: b => { const x = b.closest('.arow'); x.previousElementSibling?.before(x); b.focus(); },
+  note: b => go('notes', b.dataset.id), newNote: () => startNote(), noteOf: b => leaveForm(() => go('notes', b.dataset.id)), noteFor: b => leaveForm(() => startNote([b.dataset.id])),
+  noteRem: noteRemForm, noteLink: noteLinkForm, notePin: () => keepNote({ pin: !openNote().pin }), noteTask: () => noteToTask(openNote()), noteCopy: () => copyText({ name: noteText(openNote()) }),
+  noRem: () => { dlg.close(); keepNote({ rem: null }); toast('التذكير اتشال'); }, noteUnlink: b => keepNote({ tasks: openNote().tasks.filter(x => x !== b.dataset.id) }),
+  delNote: () => { keepNote(); const id = ui.note, was = note(id); ed = null; if (was) save([[id, null]], 'الملاحظة اتحذفت'); go('notes'); },
   editLabels: labelsForm, delLabel: b => b.closest('.lrow').remove(),
   addLabel: () => { const n = $('lrows').children.length; $('lrows').insertAdjacentHTML('beforeend', labelRow({ name: '', color: nextColor(n) })); $('lrows').lastElementChild.querySelector('.l-name').focus(); },
   newLabel: () => {
@@ -889,7 +1008,7 @@ const A = {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'khotwa', v: 1, docs: Object.fromEntries([...S.all()].filter(([, d]) => d)) })], { type: 'application/json' }));
     a.download = `khotwa-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   },
-  import: () => { const i = $('file'); i.onchange = async () => { try { const j = JSON.parse(await i.files[0].text()), ok = Object.entries(j.docs).filter(([k, v]) => /^((settings|look|bgimage)$|[lhtgb]_)/.test(k) && v && typeof v === 'object'); if (j.app !== 'khotwa' || !ok.length) throw 0; dlg.close(); save(ok, `اترجع ${ok.length} عنصر`); } catch { toast('الملف ده مش نسخة من التطبيق'); } }; i.click(); },
+  import: () => { const i = $('file'); i.onchange = async () => { try { const j = JSON.parse(await i.files[0].text()), ok = Object.entries(j.docs).filter(([k, v]) => /^((settings|look|bgimage)$|[lhtgbn]_)/.test(k) && v && typeof v === 'object'); if (j.app !== 'khotwa' || !ok.length) throw 0; dlg.close(); save(ok, `اترجع ${ok.length} عنصر`); } catch { toast('الملف ده مش نسخة من التطبيق'); } }; i.click(); },
 };
 // ---------- قايمة الكليك اليمين ----------
 // بتفتح بالماوس، وبالضغطة المطوّلة على الموبايل، وبزرار القايمة من الكيبورد
@@ -923,6 +1042,7 @@ function dropPart(t, pid) {
 function menuFor(id, p, soon) {
   const T = today(), tm = L.addDays(T, 1), act = (a, o) => () => A[a]({ dataset: { id, p, ...o } });
   if (id.startsWith('g_')) { const g = project(id); return g && [['افتح', act('proj')], ['تعديل', act('editProj')], 'نسخ', ['نسخة من المشروع كله', () => copyProj(project(id))], ['نسخ النص', () => copyText(g)], '', ['حذف', act('delProj'), 'danger']]; }
+  if (id.startsWith('n_')) { const n = note(id); return n && [['افتح', act('note')], [n.pin ? 'شيل التثبيت' : 'ثبّتها فوق', () => S.put([[id, strip({ ...note(id), pin: !n.pin })]])], ['نسخ النص', () => copyText({ name: noteText(n) })], ['اعملها مهمة', () => noteToTask(note(id))], '', ['حذف', () => save([[id, null]], 'الملاحظة اتحذفت'), 'danger']]; }
   if (id.startsWith('h_')) {
     const h = habit(id); if (!h) return;
     const sub = p && (h.subs || []).find(x => x.id === p), later = L.isLater(h), d = ui.day || T, due = ['home', 'routine'].includes(ui.tab) && L.isDue(h, d);
@@ -938,14 +1058,15 @@ function menuFor(id, p, soon) {
   if (sub) return [t.status !== 'cancel' && [sub.done || t.status === 'done' ? 'شيل علامة خلصت' : 'خلصت', act('tpart')], ['نسخ النص', () => copyText(sub)], ...dates, '', ['حذف', () => dropPart(task(id), p), 'danger']];
   return [!soon && t.status !== 'cancel' && [t.status === 'done' ? 'شيل علامة خلصت' : 'خلصت', act('task')], t.status === 'cancel' && ['رجّعها', act('reopen')], ['تعديل', act('editTask')],
     'نسخ', ['نسخة تانية', () => save([copyTask(task(id), { name: `${t.name} (نسخة)` })], 'اتعملت نسخة')], ['نسخ النص', () => copyText(t)],
-    ...dates, open && !t.rep && [t.bucket === 'now' ? 'لـ«بعدين»' : 'لـ«دلوقتي»', act('move')], open && projects.length > 0 && ['لمشروع أو قسم', () => toProj(task(id))],
+    ...dates, open && !t.rep && [t.bucket === 'now' ? 'لـ«بعدين»' : 'لـ«دلوقتي»', act('move')], open && ['لقسم تاني', () => toArea(task(id))], open && projects.length > 0 && ['لمشروع', () => toProj(task(id))],
+    !soon && !t.from && ['ملاحظة جديدة عنها', () => startNote([id])],
     '', open && t.rep && ['فوّت المرة دي', act('skip')], !soon && ['حذف', act('delTask'), 'danger']];
 }
 function closeCtx(back) { if (!ctx) return; const c = ctx; ctx = null; c.el.remove(); if (back) c.from?.focus?.({ preventScroll: true }); }
-const CTX_IDS = '[data-id^="t_"],[data-id^="h_"],[data-id^="g_"]';
+const CTX_IDS = '[data-id^="t_"],[data-id^="h_"],[data-id^="g_"],[data-id^="n_"]';
 function openCtx(target, x, y) {
   if (!target.closest?.('main') || target.closest('input,textarea,select')) return false;
-  const row = target.closest('.ring,.line,.item,.gr,.lead'), b = row && (row.matches(CTX_IDS) ? row : row.querySelector(CTX_IDS)), items = b && menuFor(b.dataset.id, b.dataset.p || '', !!row.querySelector('.tick.soon'))?.filter((i, n, a) => i || (i === '' && a.slice(n + 1).some(Boolean)));
+  const row = target.closest('.note,.ring,.line,.item,.gr,.lead'), b = row && (row.matches(CTX_IDS) ? row : row.querySelector(CTX_IDS)), items = b && menuFor(b.dataset.id, b.dataset.p || '', !!row.querySelector('.tick.soon'))?.filter((i, n, a) => i || (i === '' && a.slice(n + 1).some(Boolean)));
   if (!items) return false;
   closeCtx();
   const el = document.createElement('div'); el.id = 'ctx'; el.setAttribute('role', 'menu');
@@ -982,18 +1103,19 @@ document.addEventListener('touchmove', e => { if (Math.hypot(e.touches[0].client
 document.addEventListener('touchend', e => { clearTimeout(hold); if (held) e.preventDefault(); held = false; }, { passive: false });
 document.addEventListener('touchcancel', () => clearTimeout(hold));
 
-const pushDraw = () => { if (ui.tab === 'home') home(); if ($('pushSet')) $('pushSet').innerHTML = pushSettings(); else if (dlg.open) repNote(); };
+const pushDraw = () => { if (ui.tab === 'home') home(); if ($('pushSet')) $('pushSet').innerHTML = $('dlgTitle').textContent === 'تذكير بالملاحظة' ? pushBox() : pushSettings(); else if (dlg.open) repNote(); };
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (b) A[b.dataset.a]?.(b);
   else if (e.target === dlg && !dlg.querySelector('input,textarea')) dlg.close();
 });
-addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TABS.includes(t) && t !== ui.tab) { ui.tab = t; render(); } });
+const route = () => { const [t, n] = location.hash.slice(1).split('/'); if (!TABS.includes(t)) return; ui.tab = t; ui.note = t === 'notes' && n || null; return true; };
+addEventListener('hashchange', () => { keepNote(); if (route()) render(); });
 for (const x of ['online', 'offline']) addEventListener(x, render);
 let shownDay = today();
-setInterval(() => { N.tick(L.reminders(tasks, new Date(Date.now() - 3e5)), r => toast(`تذكير: ${r.title}، ${r.body}`)); if (shownDay !== today()) { shownDay = today(); render(); } else if (ui.tab === 'home' && !dlg.open && new Date().getMinutes() % 5 === 0) render(); }, 30000);
+setInterval(() => { N.tick(L.reminders(tasks, new Date(Date.now() - 3e5), notes), r => toast(`تذكير: ${r.title}، ${r.body}`)); if (shownDay !== today()) { shownDay = today(); render(); } else if (ui.tab === 'home' && !dlg.open && new Date().getMinutes() % 5 === 0) render(); }, 30000);
 
 const back = await S.fromLink().catch(() => { toast('اللينك منتهي. اطلب واحد جديد'); return null; });
-if (TABS.includes(location.hash.slice(1))) ui.tab = location.hash.slice(1);
+route();
 render(); S.sync(); N.init().then(pushDraw);
 if (back === 'recovery') passwordForm();
 navigator.storage?.persist?.();

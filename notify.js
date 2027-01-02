@@ -16,7 +16,7 @@ export function state() {
 }
 export async function init() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.addEventListener('message', e => { if (['plan', 'home'].includes(e.data)) location.hash = e.data; });
+  navigator.serviceWorker.addEventListener('message', e => { if (/^(plan|home|notes\/n_\w+)$/.test(e.data)) location.hash = e.data; });
   try { reg = await navigator.serviceWorker.register('sw.js'); sub = await reg.pushManager?.getSubscription() || null; } catch {}
   // المتصفح ممكن يغيّر عنوان الإشعارات لوحده، فبنسجله تاني مع كل فتح
   if (state() === 'on') await store().catch(() => {});

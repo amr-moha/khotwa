@@ -1,5 +1,5 @@
 // النت الأول عشان التحديثات توصل فوراً، والنسخة المحفوظة لما النت يقطع.
-const CACHE = 'khotwa-11';
+const CACHE = 'khotwa-12';
 const FILES = ['./', 'app.css', 'app.js', 'logic.js', 'look.js', 'store.js', 'notify.js', 'config.js', 'manifest.webmanifest', 'icon-192.png'];
 const FONT = 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap';
 // الخط بيتحفظ من أول زيارة. لو فشل، التطبيق يكمل بخط الجهاز.
@@ -44,7 +44,7 @@ self.addEventListener('push', e => {
   e.waitUntil(self.registration.showNotification(d.title || 'خطوة', { body: d.body || '', tag: d.task, icon: 'icon-192.png', badge: 'icon-192.png', lang: 'ar', dir: 'rtl' }));
 });
 self.addEventListener('notificationclick', e => {
-  const to = e.notification.tag === 'brief' ? 'home' : 'plan';
+  const to = e.notification.tag === 'brief' ? 'home' : e.notification.tag?.startsWith('n_') ? 'notes/' + e.notification.tag : 'plan';
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: 'window' }).then(async cs => {
     if (!cs[0]) return self.clients.openWindow('./#' + to);
